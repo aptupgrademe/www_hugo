@@ -55,10 +55,22 @@
 # role: a live run legitimately found package-upgrade-driven changes, but the
 # task treated rc != 0 as a failure and aborted the play before the next task
 # could activate the new database (verified live 2026-08-26).
+# CPU count read on the host: the play gathers only the "min" fact subset,
+# which has no processor_vcpus - the former default(1) always gave ONE worker
+# (found 2026-11-11 in nextcloud_k3s). nproc is read-only, so it also runs in --check.
+- name: AIDE refresh | Count the CPUs for --workers
+  ansible.builtin.command: nproc
+  register: aide_nproc
+  changed_when: false
+  check_mode: false
+  when: aide_db.stat.exists
+
+# RuntimeMaxSec: AIDE 0.19.2 on EL10 hung once with several workers (2.5 h in
+# pcre2_match, found 2026-11-21 in nextcloud_k3s); normal runs take under a minute.
 - name: AIDE refresh | Compare with the baseline and write the new database (one scan)
   ansible.builtin.command: >-
-    systemd-run --wait --pipe --quiet --collect -p Nice=10 --
-    aide --update --workers={{ ansible_facts['processor_vcpus'] | default(1) }}
+    systemd-run --wait --pipe --quiet --collect -p Nice=10 {{ aide_runtime_max_opt }}--
+    aide --update --workers={{ aide_nproc.stdout | default('1') }}
   register: aide_update
   changed_when: false   # the change is the activation below
   failed_when: false
