@@ -27,3 +27,9 @@ dnf_automatic_vendor_repos:
 # Monitoring
 prometheus_retention: "30d"
 # grafana_admin_pass: set per host in host_vars/<host>/vault.yml
+
+# AIDE time limit (common_cis_hardening, common_aide_refresh). AIDE 0.19.2 on
+# EL10 hung once with several workers (2.5 h in pcre2_match, found 2026-11-21
+# in nextcloud_k3s). Normal runs take under a minute.
+aide_timeout_prefix: "timeout 1800 "
+aide_runtime_max_opt: "-p RuntimeMaxSec=1800 "

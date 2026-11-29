@@ -127,7 +127,7 @@
 # couple of minutes on first run. systemd-run escapes the SSH session's
 # private mount namespace (same reasoning as common_sysctl's sysctl tasks).
 - name: CIS | Build the initial AIDE database (first run only)
-  ansible.builtin.command: systemd-run --wait --pipe --quiet -- aide --init
+  ansible.builtin.command: systemd-run --wait --pipe --quiet {{ aide_runtime_max_opt }}-- aide --init
   when: not aide_db.stat.exists
   changed_when: true
 
@@ -154,7 +154,7 @@
     name: "AIDE integrity check"
     special_time: daily
     job: >-
-      OUT=$(nice -n 10 /usr/sbin/aide --check --workers=$(nproc) 2>&1);
+      OUT=$({{ aide_timeout_prefix }}nice -n 10 /usr/sbin/aide --check --workers=$(nproc) 2>&1);
       [ $? -ne 0 ] && echo "$OUT" | /usr/bin/mail -s "[$(hostname -f)] AIDE found file integrity changes" {{ aide_mail }};
       /usr/local/sbin/heartbeat-mark aide_check 108000
     user: root
@@ -180,13 +180,15 @@
 # not a failure). rc 1-7 = changes recorded; 14+ = AIDE error: then a
 # half-written aide.db.new.gz must NOT become the baseline - it is deleted
 # instead, the missing heartbeat reports it (nextcloud_k3s review R8, ported 2026-11-25).
+# rc 124 = killed by the AIDE time limit (aide_timeout_prefix) - also >= 8, so
+# the partial database is dropped the same way.
 - name: CIS | Schedule nightly AIDE baseline refresh (after dnf-automatic's update window)
   ansible.builtin.cron:
     name: "AIDE baseline refresh after automatic updates"
     hour: "4"
     minute: "0"
     job: >-
-      nice -n 10 /usr/sbin/aide --update --workers=$(nproc) >/dev/null 2>&1; rc=$?;
+      {{ aide_timeout_prefix }}nice -n 10 /usr/sbin/aide --update --workers=$(nproc) >/dev/null 2>&1; rc=$?;
       [ $rc -lt 8 ] && [ -f /var/lib/aide/aide.db.new.gz ] && mv /var/lib/aide/aide.db.new.gz /var/lib/aide/aide.db.gz
       && /usr/local/sbin/heartbeat-mark aide_update 108000; rm -f /var/lib/aide/aide.db.new.gz
     user: root

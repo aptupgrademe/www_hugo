@@ -82,12 +82,16 @@
 # -v prints a line per file whose type changed. No -F: it also resets the user part,
 # and the heartbeat files written from an SSH session would count as a change on
 # every run, with a pointless exporter restart.
+# "[ ! -e ] || restorecon", not "[ -e ] && restorecon": with &&, a missing LAST
+# path ends the loop with status 1 and fails the task (found 2026-11-21 in
+# nextcloud_k3s on EL10: the last entry is /run/grafana, which is gone while
+# Grafana restarts).
 - name: SELinux monitoring | Apply the file contexts
   ansible.builtin.shell: |
     set -o pipefail
     awk '{print $1}' /etc/selinux/local/monitoring/homelab_{{ item }}.fc \
       | sed -e 's|(/\.\*)?$||' | while read -r p; do
-          [ -e "$p" ] && restorecon -Rv "$p"
+          [ ! -e "$p" ] || restorecon -Rv "$p"
         done
   loop: "{{ selinux_monitoring_modules }}"
   register: sm_restorecon
