@@ -80,6 +80,8 @@ and in the README. This file only points the way and lists the traps.
   reboot. Clean up downloads/extractions yourself; run scripts from stdin.
 - **`PrivateTmp=yes` and `TemporaryFileSystem=/tmp` must not be combined** –
   the private disk directory wins and the tmpfs is silently ignored.
+- **`ssh` in a script swallows stdin** – a later `read` gets EOF and `set -e`
+  ends the script silently. Give such ssh calls `</dev/null`.
 
 ### nftables and fail2ban
 - **Replace only our own table** (`table inet filter` / `delete table inet
@@ -121,7 +123,15 @@ and in the README. This file only points the way and lists the traps.
 - There is no `/etc/systemd/journald.conf` any more: use a drop-in.
 - `audit-rules` is a separate package.
 - **`ansible.posix.mount state: mounted` binds again on every run**: more than 2,000
-  stacked mounts on `/var/tmp` within a day. fstab with `present`, mount once.
+  stacked mounts on `/var/tmp` within a day. The reason: SSH sessions live in sshd's
+  own mount namespace, so a mount made there never reaches the host and a later host
+  mount stacks on top. fstab with `present`, mount once via `systemd-run`, and read
+  mounts from `/proc/1/mountinfo`, not from the SSH session.
+- **`restorecon -F` resets the SELinux user too**: files written from an SSH session
+  are `unconfined_u`, so `-F` "fixed" them on every run and restarted services for
+  nothing. Use `-R` without `-F` (found in nextcloud_k3s, 2026-11-21).
+- **AIDE 0.19.2 can hang with several workers** (2.5 h in `pcre2_match` once):
+  every AIDE run has a time limit (`aide_timeout_prefix`, `aide_runtime_max_opt`).
 - A weak dependency pulls `kernel-modules-extra`, and the SSH sandbox masks
   `/usr/lib/modules`, so dnf reports "no space": `exclude: kernel*` with
   `install_weak_deps: false`. Kernels stay the job of dnf-automatic.
