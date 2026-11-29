@@ -29,6 +29,13 @@
     name: [audit, audit-rules]
     state: present
 
+# audit-rules.service loads /etc/audit/rules.d at boot (EL10 / audit 4, same as
+# nextcloud_k3s since 2026-11-21). Without it the watches are gone after a reboot.
+- name: auditd | Load the rules at boot (audit-rules.service)
+  ansible.builtin.systemd:
+    name: audit-rules.service
+    enabled: true
+
 
 # -----------------------------------------------------------------------------
 # Audit rules
