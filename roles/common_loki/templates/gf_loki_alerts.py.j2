@@ -97,15 +97,18 @@ rules = [
     #   plugin process exited, Server closed, context canceled   restarts
     #   error getting network interfaces  Loki without AF_NETLINK (sandbox)
     # SSH session scopes are left out (an admin's own command output).
+    # nginx's error.log (job nginx_error) counts too since 2026-11-30 (role
+    # comparison A9; nextcloud_k3s counts its pod logs the same way). Baseline
+    # 2026-11-23..30: at most 2 lines/h in 11 of 168 hours.
     make_rule(
         "alert-log-error-budget",
         "Fehler-Budget überschritten (Logs)",
-        'max(sum by (unit) (count_over_time({job="journal", unit!~"session-.+"}'
+        'max(sum by (unit, job) (count_over_time({job=~"journal|nginx_error", unit!~"session-.+"}'
         ' |~ `(?i)(\\berror\\b|\\bfatal\\b|\\bwarn(ing)?\\b|\\bfailed\\b|\\bdenied\\b|level=(error|warn))`'
         ' !~ `access forbidden by rule|plugin process exited|Server closed|context canceled|error getting network interfaces`'
         ' [1h])))',
         100, "gt",
-        "Ein Dienst hat in der letzten Stunde über 100 Fehler-/Warnzeilen geschrieben – Explore: sum by (unit) (count_over_time({job=\"journal\"} |~ \"(?i)error|warn|failed\" [1h])).",
+        "Ein Dienst (oder nginx) hat in der letzten Stunde über 100 Fehler-/Warnzeilen geschrieben – Explore: sum by (unit, job) (count_over_time({job=~\"journal|nginx_error\"} |~ \"(?i)error|warn|failed\" [1h])).",
     ),
     make_rule(
         "alert-log-pipeline",
