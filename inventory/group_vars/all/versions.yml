@@ -10,7 +10,7 @@
 # =============================================================================
 
 # --- Build tools, used on the machine that builds the site ---------------------
-hugo_version:                "0.169.0"   # github.com/gohugoio/hugo/releases
+hugo_version:                "0.170.1"   # github.com/gohugoio/hugo/releases
 pagefind_version:            "1.6.0"     # github.com/Pagefind/pagefind/releases
 
 # --- Host binaries ---------------------------------------------------------------
@@ -24,6 +24,12 @@ nginx_exporter_sha256:       "3a0dd1ea6db57cd360544d0aed38df4adabcfeb31e931dc481
 # =============================================================================
 # NOTES (reasons and history - newest first per entry)
 # =============================================================================
+#
+# hugo_version
+#   Not read by any role here: it records the Hugo build used in
+#   www_hugo_content (.tools/hugo version) - keep both the same.
+#   2026-12-01 0.169.0 -> 0.170.1: the pin follows the version the site is
+#   already built with. 0.171.0 (2026-11-30) is not in use yet.
 #
 # loki_version (rpm.grafana.com, common_loki)
 #   2026-12-01 3.7.10 -> 3.7.11, same pin as nextcloud_k3s (bug fixes:
