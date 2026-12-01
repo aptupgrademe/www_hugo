@@ -2,7 +2,8 @@
 # SSH port and key settings are defined in inventory (host_vars/<host>/vars.yml:
 # ansible_port).  The sshd_config file is in roles/common_ssh/files/sshd_config.
 #
-# The one default below switches GSSAPI off.
+# Defaults below: GSSAPI off, pinned algorithms, and the prepared login
+# alert / root keys / backup gate (inactive until set).
 
 # GSSAPIAuthentication (Kerberos) - EL ships it on in 50-redhat.conf, without
 # a keytab it does nothing but sshd still offers gssapi-keyex/gssapi-with-mic.
@@ -30,3 +31,18 @@ ssh_macs:
   - hmac-sha2-512-etm@openssh.com
   - hmac-sha2-256-etm@openssh.com
   - umac-128-etm@openssh.com
+
+# --- Login alert, root keys, backup gate (since 2026-12-01, review M1) ---
+# All three are prepared and stay inactive until set in the host_vars; the
+# structure is in inventory/host_vars/*/vars.yml.example.
+# ssh_login_alert_known_keys: list of {name, fingerprint, quiet_hours (opt.)}
+#   -> journal-based login alert (templates/ssh-login-alert.py.j2). The
+#   deploy key belongs on that list too (it logs in as the deploy user).
+# ssh_root_authorized_keys: list of complete key lines -> exclusive file.
+# Backup gate: installed only when true; paths it allows (what
+# scripts/blog-backup/blog_backup_lib.sh pulls) and the stamp directory.
+# The blog has no database, so no dump is allowed.
+ssh_backup_gate_enabled: false
+ssh_backup_gate_paths: [/srv/blog/current, /etc/letsencrypt, /var/lib/visitor-stats, "/etc/ssh/ssh_host_*"]
+ssh_backup_gate_databases: []
+ssh_backup_gate_stamp_dir: /var/lib/blog-backup
