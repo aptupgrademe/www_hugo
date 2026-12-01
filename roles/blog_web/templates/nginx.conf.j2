@@ -144,6 +144,14 @@ http {
 
         root {{ blog_web_root }}/current;
         index index.html;
+        # No symbolic links inside a release (security review M5, 2026-12-01):
+        # a deploy could otherwise upload x.txt -> /etc/... and fetch any file
+        # nginx may read. from=$document_root leaves the root path itself
+        # unchecked, so the release switch through the "current" link keeps
+        # working (tested 2026-12-01 with nginx stable: switch A -> B served
+        # B, a file link and a directory link inside the release gave 404,
+        # without this line 200).
+        disable_symlinks on from=$document_root;
         error_page 404 /404.html;
 
         # add_header is not inherited once a location has its own, so every

@@ -20,6 +20,12 @@ case "$cmd" in
     [[ "$id" =~ ^[0-9]{8}-[0-9]{6}$ ]] || { echo "blog-deploy: bad release id" >&2; exit 2; }
     [ -f "$ROOT/incoming/index.html" ] || { echo "blog-deploy: incoming/ has no index.html" >&2; exit 3; }
     [ ! -e "$ROOT/releases/$id" ] || { echo "blog-deploy: release exists" >&2; exit 3; }
+    # A Hugo build has no symbolic links. nginx refuses to follow them anyway
+    # (disable_symlinks), but a release with one is refused here already
+    # (security review M5).
+    if [ -n "$(find "$ROOT/incoming" -type l -print -quit)" ]; then
+      echo "blog-deploy: incoming/ contains symbolic links - refused" >&2; exit 3
+    fi
     cp -al "$ROOT/incoming" "$ROOT/releases/$id"
     ln -sfn "releases/$id" "$ROOT/.current.new"
     mv -T "$ROOT/.current.new" "$ROOT/current"
