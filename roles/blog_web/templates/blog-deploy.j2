@@ -11,7 +11,14 @@ cmd=${SSH_ORIGINAL_COMMAND:-}
 case "$cmd" in
   "rsync --server "*)
     # Exactly: our flags, then ". <incoming>/". No --rsh, no other target.
-    if [[ "$cmd" =~ ^rsync\ --server\ -[A-Za-z.,=]+(\ --delete(-[a-z]+)?)?(\ --no-[a-z-]+)*(\ --chmod=[A-Za-z0-9,=]+)?\ \.\ $ROOT/incoming/?$ ]]; then
+    # The option bundle must not contain "s" (--secluded-args/--protect-args:
+    # rsync would then take the real target from the data stream, past this
+    # check - review B1, 2026-12-01); "e" only as e.<flags>.
+    if [[ "$cmd" =~ ^rsync\ --server\ -[A-Za-df-rt-z]*(e\.[A-Za-z]*)?(\ --delete(-[a-z]+)?)?(\ --no-[a-z-]+)*(\ --chmod=[A-Za-z0-9,=]+)?\ \.\ $ROOT/incoming/?$ ]]; then
+      # Published files must stay readable for nginx: the CIS umask 027
+      # (login.defs, pam_umask) would turn --chmod=F644 into 640, because the
+      # client sends no -p (review B2, 2026-12-01).
+      umask 022
       exec $cmd
     fi
     echo "blog-deploy: rsync arguments refused" >&2; exit 2 ;;
