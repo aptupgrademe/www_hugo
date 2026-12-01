@@ -55,10 +55,15 @@ for i in $(seq 1 90); do
     sleep 10
 done
 
+# Seit 2026-12-01 (Sicherheitsreview M7): keine Geräte- und Spezialdateien
+# (vorher -D) und kein setuid/setgid-Bit auf dem Backup-Rechner (--chmod=ug-s).
+# Die Sicherung braucht beides nicht; wer auf dem Server root ist, soll darüber
+# nicht auf den Backup-Rechner springen. Das Backup-Ziel zusätzlich mit
+# nosuid,nodev,noexec einhängen (README).
 pull() {   # pull <Quelle auf dem Server> <Zielordner> [Pflicht=1]
     log "rsync $1 -> $BASE/$2 ..."
     mkdir -p "$BASE/$2"
-    rsync -rlptDH --delete --delete-delay --partial --numeric-ids -h --stats \
+    rsync -rlptH --no-D --chmod=ug-s --delete --delete-delay --partial --numeric-ids -h --stats \
         -e "$SSH" "$TARGET:$1" "$BASE/$2/" | grep -E "^(Number of (regular )?files|Total transferred|Total file size|Number of deleted)"
     local rc=${PIPESTATUS[0]}
     [ "$rc" -eq 0 ] || [ "$rc" -eq 24 ] || fail "rsync $1 (Exit $rc)"

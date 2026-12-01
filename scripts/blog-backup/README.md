@@ -88,16 +88,41 @@ B=/data/backup/blog-data/blog      # or an older state from an archive:
 H=root@<blog-host>; SSH="ssh -p 10022"
 
 # Certificates, so a rebuilt server does not need new ones right away
-rsync -rlptD -e "$SSH" "$B/letsencrypt/" "$H:/etc/letsencrypt/"
-# Visitor counts
-rsync -rlptD -e "$SSH" "$B/stats/" "$H:/var/lib/visitor-stats/"
+rsync -rlpt --no-D --chmod=ug-s -e "$SSH" "$B/letsencrypt/" "$H:/etc/letsencrypt/"
+# Visitor counts (owned by the service user visitor-stats since 2026-12-01)
+rsync -rlpt --no-D --chmod=ug-s -e "$SSH" "$B/stats/" "$H:/var/lib/visitor-stats/"
 # SSH host keys, so clients do not warn about a changed server
-rsync -rlptD -e "$SSH" "$B/ssh-hostkeys/" "$H:/etc/ssh/"
+rsync -rlpt --no-D --chmod=ug-s -e "$SSH" "$B/ssh-hostkeys/" "$H:/etc/ssh/"
 # Check with sshd -t BEFORE restarting: keys with mode 640 lose their group ssh_keys here, sshd
 # then refuses them and does not start, and the SSH session is gone (found 2026-11-06).
-$SSH $H 'chmod 600 /etc/ssh/ssh_host_*_key; restorecon -R /etc/letsencrypt /var/lib/visitor-stats /etc/ssh; systemctl reload nginx; sshd -t && systemctl restart sshd'
+$SSH $H 'chmod 600 /etc/ssh/ssh_host_*_key; chown -R visitor-stats: /var/lib/visitor-stats; restorecon -R /etc/letsencrypt /var/lib/visitor-stats /etc/ssh; systemctl reload nginx; sshd -t && systemctl restart sshd'
 # A published state, without a build: with the deploy key into incoming/, then activate
 D="ssh -i <deploy-key> -p 10022"
 rsync -rlt --delete --chmod=D755,F644 -e "$D" "$B/site/current/" blogdeploy@<blog-host>:/srv/blog/incoming/
 $D blogdeploy@<blog-host> "activate $(date -u +%Y%m%d-%H%M%S)"
 ```
+
+## Security (since 2026-12-01, security review M1/M7)
+
+- **No device files, no setuid bits.** `blog_backup_lib.sh` copies with
+  `-rlptH --no-D --chmod=ug-s`: whoever is root on the blog server cannot plant
+  a setuid binary or a device node on the backup machine. Mount the backup
+  target with `nosuid,nodev,noexec` as well (fstab of the backup machine).
+  The live copies on the backup machines must be updated by hand.
+- **The site comes back through the deploy path only** (see Restore), so
+  `blog-deploy` checks it like every deploy (no symbolic links).
+- **Backup key gate (prepared, not active).** The backup machines log in as
+  root with an unrestricted key. `common_ssh` can install
+  `/usr/local/sbin/backup-gate` (`ssh_backup_gate_enabled: true`), a forced
+  command that allows only what `blog_backup_lib.sh` sends: read-only rsync of
+  `/srv/blog/current`, `/etc/letsencrypt`, `/var/lib/visitor-stats` and
+  `/etc/ssh/ssh_host_*`, the success stamp and `true`. The key line in
+  `ssh_root_authorized_keys` then reads
+  `restrict,from="<backup address>",command="/usr/local/sbin/backup-gate" ssh-ed25519 AAAA... backup`.
+  Refused requests are logged: `journalctl -t backup-gate`. Test with one
+  backup run before switching it on for production (`blog_tar.sh` and
+  `blog_rdiff.sh` never log in to the blog server). The restore above cannot run
+  through the gate: it needs an admin key, not the backup key.
+- **Off-site copies unencrypted.** The backup holds the TLS private key and the
+  SSH host keys. Copies that leave the house belong in an encrypted repository
+  (restic or borg, key not on the NAS).
