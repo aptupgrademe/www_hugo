@@ -12,13 +12,6 @@
       - rsync
     state: present
 
-# nginx talks to Grafana on 127.0.0.1:3000. Everything else it serves is a file.
-- name: Web | Allow nginx to proxy to Grafana (SELinux)
-  ansible.posix.seboolean:
-    name: httpd_can_network_connect
-    state: true
-    persistent: true
-
 - name: Web | Deploy user
   ansible.builtin.user:
     name: "{{ blog_web_deploy_user }}"
@@ -218,20 +211,62 @@
       include /etc/nginx/blog-headers-base.conf;
   notify: Reload nginx
 
+# Local SELinux modules for nginx (refpolicy macros, built on the host).
+- name: Web | Build tools for the SELinux modules
+  ansible.builtin.dnf:
+    name: [selinux-policy-devel, make]
+    state: present
+
+- name: Web | SELinux module directory
+  ansible.builtin.file:
+    path: /etc/selinux/local/nginx
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+# nginx talks to Grafana on 127.0.0.1:3000. Everything else it serves is a file.
+# Since 2026-12-01 (security review N2) a module allows exactly that port type
+# instead of the boolean httpd_can_network_connect, which allowed every port -
+# Loki, Prometheus and Monit on loopback included. Module first, boolean off
+# afterwards, so /grafana/ never loses its upstream.
+- name: Web | Allow nginx to proxy to Grafana (SELinux module)
+  block:
+    - name: Web | Grafana module source
+      ansible.builtin.copy:
+        src: homelab_nginx_grafana.te
+        dest: /etc/selinux/local/nginx/homelab_nginx_grafana.te
+        owner: root
+        group: root
+        mode: "0600"
+      register: _web_grafana_te
+    - name: Web | Is the Grafana module loaded?
+      ansible.builtin.shell: |
+        set -o pipefail
+        semodule -l | grep -qx homelab_nginx_grafana
+      register: _web_grafana_loaded
+      changed_when: false
+      failed_when: false
+      check_mode: false
+    - name: Web | Build and load the Grafana module
+      ansible.builtin.shell: |
+        set -e
+        cd /etc/selinux/local/nginx
+        make -f /usr/share/selinux/devel/Makefile homelab_nginx_grafana.pp >/dev/null
+        semodule -i homelab_nginx_grafana.pp
+        rm -rf tmp
+      when: _web_grafana_te is changed or _web_grafana_loaded.rc != 0
+      changed_when: true
+
+- name: Web | nginx may not connect to any other port (SELinux)
+  ansible.posix.seboolean:
+    name: httpd_can_network_connect
+    state: false
+    persistent: true
+
 - name: Web | SELinux module for quic_bpf
   when: blog_web_http3 | bool
   block:
-    - name: Web | Build tools for the module
-      ansible.builtin.dnf:
-        name: [selinux-policy-devel, make]
-        state: present
-    - name: Web | Module directory
-      ansible.builtin.file:
-        path: /etc/selinux/local/nginx
-        state: directory
-        owner: root
-        group: root
-        mode: "0700"
     - name: Web | Module source
       ansible.builtin.copy:
         src: homelab_nginx_bpf.te

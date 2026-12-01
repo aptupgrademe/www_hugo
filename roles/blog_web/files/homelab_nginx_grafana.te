@@ -1,0 +1,12 @@
+# nginx proxies /grafana/ to Grafana on 127.0.0.1:3000 (port type ntop_port_t).
+# That is the only connection nginx makes. Until 2026-12-01 the boolean
+# httpd_can_network_connect allowed it - and with it a connection to every
+# port, Loki and Prometheus on loopback included (security review N2/H3).
+# This module allows exactly the one port type; the boolean is off.
+policy_module(homelab_nginx_grafana, 1.0.0)
+
+gen_require(`
+    type httpd_t;
+')
+
+corenet_tcp_connect_ntop_port(httpd_t)
