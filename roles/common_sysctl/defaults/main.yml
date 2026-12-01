@@ -8,3 +8,11 @@
 # everything still lands in the journal. Proven on the Nextcloud hosts
 # (test first, then production, 2026-11-23).
 sysctl_console_quiet: true
+
+# user.max_user_namespaces = 0 (security review N7, prepared 2026-12-01, OFF).
+# Most local kernel exploits need an unprivileged user namespace; nothing on
+# the blog uses one on purpose (no containers, no PrivateUsers= in any unit).
+# Not proven yet: switch it on on the test host first, reboot, then check
+# "systemctl --failed", the nightly jobs and a deploy. Never on the K3s hosts
+# (Collabora and the pods need namespaces).
+sysctl_no_user_namespaces: false

@@ -71,6 +71,25 @@ fs.suid_dumpable = 0
 # help an attacker; unprivileged users cannot read it.
 kernel.dmesg_restrict = 1
 
+# --- Kernel attack surface for unprivileged code (since 2026-12-01, review N7) ---
+# Until now these were only the distribution's defaults, nothing here pinned
+# them (the comment in blog_web's homelab_nginx_bpf.te already relied on
+# unprivileged_bpf_disabled = 2). Local kernel exploits from a hijacked
+# service often start with unprivileged eBPF, leaked kernel pointers or perf
+# events. Same values as nextcloud_k3s.
+#   unprivileged_bpf_disabled = 2  no bpf() without CAP_BPF/CAP_SYS_ADMIN (root may switch it back)
+#   kptr_restrict = 2              kernel addresses hidden in /proc (kallsyms ...) even from root
+#   perf_event_paranoid = 2        no kernel profiling for unprivileged users
+# The nginx master loads its quic_bpf program as root with CAP_BPF: not affected.
+kernel.unprivileged_bpf_disabled = 2
+kernel.kptr_restrict = 2
+kernel.perf_event_paranoid = 2
+{% if sysctl_no_user_namespaces | bool %}
+# No user namespaces at all (sysctl_no_user_namespaces, review N7): most local
+# kernel exploits need one. Nothing on the blog uses them on purpose.
+user.max_user_namespaces = 0
+{% endif %}
+
 # --- RFC 1337: ignore RST for sockets in TIME-WAIT ---
 # Prevents "TIME-WAIT assassination", where a forged RST closes a waiting
 # connection early and a delayed old segment is accepted by a new one.
