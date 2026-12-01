@@ -14,3 +14,12 @@ aide_mail: "{{ email }}"
 # reads /var/log/messages or /var/log/secure). Proven on the Nextcloud hosts
 # (test first, then production, 2026-11-23).
 cis_journald_only: true
+
+# Upper age limit of the journal (journald MaxRetentionSec, owner decision
+# 2026-12-01). The journal holds SSH login attempts and the rate-limited
+# firewall drop messages, each with the remote IP address; until now it was
+# only capped by size (500M), now also by time. 15 days is one day more than
+# Loki keeps its copy (14 days, loki_retention), so a log alert can still be
+# followed back into the journal. journald deletes whole archived journal
+# files only, so the oldest entry can be a little older than this.
+cis_journald_max_retention: 15day
