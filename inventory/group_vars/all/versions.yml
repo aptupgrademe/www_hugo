@@ -27,6 +27,16 @@ alloy_version:               "1.22.0"    # rpm.grafana.com (common_loki)
 nginx_exporter_version:      "1.5.3"     # github.com/nginx/nginx-prometheus-exporter/releases
 nginx_exporter_sha256:       "3a0dd1ea6db57cd360544d0aed38df4adabcfeb31e931dc481d535c66f92641d"
 
+# Grafana dashboards from grafana.com (common_grafana), pinned to a revision
+# and its SHA-256 since 2026-12-01 (review N9; until then "latest"). Both are
+# the latest revision of 2026-12-01, so the imported dashboards do not change.
+# New revision: sha256sum of .../revisions/<n>/download. Not followed by
+# Renovate - look at grafana.com/grafana/dashboards/<id> now and then.
+grafana_dashboard_1860_revision: 46     # Node Exporter Full, 2026-10-31 (same as nextcloud_k3s)
+grafana_dashboard_1860_sha256: "e58ddc5dc535d4c901f94da9648bc3e3d5ae7b6f78e98e185bce8b289961cea3"
+grafana_dashboard_12708_revision: 1     # NGINX exporter, 2020-07-26
+grafana_dashboard_12708_sha256: "4f51ea59bc2dfa2fd67be63607b85c9770a28c6c59179408dfc68f7178e4f72d"
+
 # =============================================================================
 # NOTES (reasons and history - newest first per entry)
 # =============================================================================
