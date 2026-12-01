@@ -14,9 +14,27 @@ hugo_version:                "0.169.0"   # github.com/gohugoio/hugo/releases
 pagefind_version:            "1.6.0"     # github.com/Pagefind/pagefind/releases
 
 # --- Host binaries ---------------------------------------------------------------
-node_exporter_version:       "1.12.1"    # github.com/prometheus/node_exporter/releases
+node_exporter_version:       "1.13.1"    # github.com/prometheus/node_exporter/releases
 prometheus_version:          "3.16.0"    # github.com/prometheus/prometheus/releases
-loki_version:                "3.7.10"    # rpm.grafana.com (common_loki)
+loki_version:                "3.7.11"    # rpm.grafana.com (common_loki)
 alloy_version:               "1.22.0"    # rpm.grafana.com (common_loki)
 nginx_exporter_version:      "1.5.3"     # github.com/nginx/nginx-prometheus-exporter/releases
 nginx_exporter_sha256:       "3a0dd1ea6db57cd360544d0aed38df4adabcfeb31e931dc481d535c66f92641d"
+
+# =============================================================================
+# NOTES (reasons and history - newest first per entry)
+# =============================================================================
+#
+# loki_version (rpm.grafana.com, common_loki)
+#   2026-12-01 3.7.10 -> 3.7.11, same pin as nextcloud_k3s (bug fixes:
+#   compactor FD leak, query frontend; containerd dependency security bump).
+#   update-vendor-repos installs every rpm.grafana.com update at 02:15, so the
+#   host most likely runs 3.7.11 already - the pin follows (rpm -q loki first).
+#
+# node_exporter_version
+#   2026-12-01 1.12.1 -> 1.13.1, same pin as nextcloud_k3s: new collectors
+#   tainted/resctrl (both off by default, not enabled here); netstat now reads
+#   through the procfs parsers (other /proc reads - own SELinux domain
+#   homelab_node_exporter_t), cpu frequency metric back to the pre-1.11
+#   behaviour. Watch one night after the update: AVCs, semodule -DB,
+#   node_scrape_collector_success.
