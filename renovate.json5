@@ -63,6 +63,13 @@
         "**Also update `nginx_exporter_sha256`** from this release - otherwise the download task fails its checksum.",
       ],
     },
+    // Downloads pinned with a SHA-256 next to the version (review N1, 2026-12-01).
+    {
+      matchPackageNames: ["prometheus/prometheus", "prometheus/node_exporter"],
+      prBodyNotes: [
+        "**Also update the matching `*_sha256` in versions.yml** (from the release's sha256 list) - otherwise the download fails its checksum.",
+      ],
+    },
     // Majors are never routine. Separate PR, clearly labelled.
     {
       matchUpdateTypes: ["major"],
