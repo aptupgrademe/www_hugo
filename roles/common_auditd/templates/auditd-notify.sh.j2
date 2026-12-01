@@ -26,7 +26,9 @@ command -v ausearch >/dev/null || { echo "auditd-notify: ausearch not found" >&2
 # log - from a pipe it waits forever (seen 2026-10-19 over ssh).
 
 # High-signal keys only: users and passwords do not change in normal operation.
-KEYS="identity"
+# ssh_keys (since 2026-12-01): writes in /root/.ssh - a new authorized key is
+# the quietest way to stay on the host (review M1).
+KEYS="identity ssh_keys"
 
 STATE_DIR="/var/lib/auditd-notify"
 MAILTO="{{ email }}"
