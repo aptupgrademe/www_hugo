@@ -7,7 +7,12 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 # Reads the nginx logs, writes one line of counts - no IPs - per day.
-ExecStart=/bin/sh -c '/usr/local/sbin/visitor-stats --date "$(date -d yesterday +%%F)" --record {{ visitor_stats_dir }}/daily.jsonl{% for net in visitor_stats_exclude %} --exclude {{ net }}{% endfor %}'
+# --no-rdns: no reverse-DNS lookup of visitor addresses (owner decision
+# 2026-12-01). The lookup sent each address to the provider's resolver and on
+# to the network's name servers, while the privacy policy says nothing leaves
+# the server. Data centres are now recognised by the netblock list alone, so
+# the visitor count comes out slightly higher than before 2026-12-01.
+ExecStart=/bin/sh -c '/usr/local/sbin/visitor-stats --no-rdns --date "$(date -d yesterday +%%F)" --record {{ visitor_stats_dir }}/daily.jsonl{% for net in visitor_stats_exclude %} --exclude {{ net }}{% endfor %}'
 Nice=10
 IOSchedulingClass=idle
 ProtectSystem=strict

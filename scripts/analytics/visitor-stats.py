@@ -12,7 +12,7 @@ Usage (on the host):
     python3 visitor-stats.py --days 7 --top 50
 
 Daily trend (what the blog_visitor_stats role runs from a systemd timer):
-    visitor-stats --date 2026-10-03 --record /var/lib/visitor-stats/daily.jsonl
+    visitor-stats --no-rdns --date 2026-10-03 --record /var/lib/visitor-stats/daily.jsonl
     visitor-stats --trend /var/lib/visitor-stats/daily.jsonl
 
     --record appends ONE line of aggregated numbers per day (visitors, page

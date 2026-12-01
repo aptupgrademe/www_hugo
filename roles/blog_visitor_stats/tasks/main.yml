@@ -99,12 +99,13 @@
     - visitor-stats-geoip.timer
 
 # The logs on disk still cover the last few days - record them once so the
-# trend does not start empty. Days already in the file are only replaced,
+# trend does not start empty. --no-rdns as in the daily service: visitor
+# addresses never go to a DNS server. Days already in the file are only replaced,
 # never duplicated; days the logs no longer cover just fail quietly.
 - name: Visitor stats | Backfill the days still in the logs
   ansible.builtin.command: >-
     /usr/local/sbin/visitor-stats --date {{ '%Y-%m-%d' | strftime(ansible_facts['date_time']['epoch'] | int - item * 86400) }}
-    --record {{ visitor_stats_dir }}/daily.jsonl
+    --no-rdns --record {{ visitor_stats_dir }}/daily.jsonl
     {% for net in visitor_stats_exclude %} --exclude {{ net }}{% endfor %}
   loop: [1, 2, 3, 4, 5]
   args:
