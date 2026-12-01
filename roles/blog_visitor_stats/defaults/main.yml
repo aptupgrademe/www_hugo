@@ -8,6 +8,10 @@
 
 visitor_stats_dir: /var/lib/visitor-stats
 
+# System user the two timers run as (security review N3, 2026-12-01: no
+# longer root). Owns visitor_stats_dir.
+visitor_stats_user: visitor-stats
+
 # Prefixes to keep out of the numbers entirely - typically your own
 # connections, which otherwise dominate a small blog's statistics. Set it in
 # the (gitignored) host_vars, not here: it is your address.

@@ -15,8 +15,37 @@ Type=oneshot
 ExecStart=/bin/sh -c '/usr/local/sbin/visitor-stats --no-rdns --date "$(date -d yesterday +%%F)" --record {{ visitor_stats_dir }}/daily.jsonl{% for net in visitor_stats_exclude %} --exclude {{ net }}{% endfor %}'
 Nice=10
 IOSchedulingClass=idle
+# Not root (security review N3, 2026-12-01): the script parses log lines a
+# visitor controls (path, referrer, user agent) and a downloaded mmdb file.
+# Own system user; CAP_DAC_READ_SEARCH only lets it READ the nginx logs (the
+# same way Alloy reads them), it can write nothing but its data directory.
+# PrivateNetwork: no network at all - with --no-rdns it needs none, so a
+# crafted log line cannot send anything anywhere.
+User={{ visitor_stats_user }}
+Group={{ visitor_stats_user }}
+AmbientCapabilities=CAP_DAC_READ_SEARCH
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+PrivateNetwork=true
+RestrictAddressFamilies=AF_UNIX
 ProtectSystem=strict
 ReadWritePaths={{ visitor_stats_dir }}
+# The read capability would reach these too - hide them.
+InaccessiblePaths=-/etc/letsencrypt -/etc/ssh -/etc/shadow -/etc/gshadow -/etc/msmtprc -/etc/grafana -/var/lib/grafana -/etc/monitrc
 ProtectHome=true
 PrivateTmp=true
+PrivateDevices=true
 NoNewPrivileges=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources

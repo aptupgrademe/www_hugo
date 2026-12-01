@@ -38,12 +38,22 @@
     name: libmaxminddb
     state: present
 
+# The timers run as this user, not as root (security review N3). The daily
+# service reads the nginx logs through CAP_DAC_READ_SEARCH (unit file).
+- name: Visitor stats | System user
+  ansible.builtin.user:
+    name: "{{ visitor_stats_user }}"
+    system: true
+    shell: /sbin/nologin
+    home: "{{ visitor_stats_dir }}"
+    create_home: false
+
 - name: Visitor stats | Data directory
   ansible.builtin.file:
     path: "{{ visitor_stats_dir }}"
     state: directory
-    owner: root
-    group: root
+    owner: "{{ visitor_stats_user }}"
+    group: "{{ visitor_stats_user }}"
     mode: "0750"
 
 - name: Visitor stats | Install the statistics script
@@ -122,3 +132,16 @@
     mode: "0644"
     modification_time: preserve
     access_time: preserve
+
+# Files written as root before 2026-12-01 (and by the backfill and the first
+# GeoIP download above, which Ansible runs as root) change owner here, so the
+# timers can replace them. Last task, so a first run leaves nothing for the
+# drift check. Owner only - recurse with mode would make every
+# file executable.
+- name: Visitor stats | Files in the data directory belong to the service user
+  ansible.builtin.file:
+    path: "{{ visitor_stats_dir }}"
+    state: directory
+    owner: "{{ visitor_stats_user }}"
+    group: "{{ visitor_stats_user }}"
+    recurse: true

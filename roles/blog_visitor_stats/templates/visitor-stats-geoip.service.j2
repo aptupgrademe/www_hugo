@@ -7,8 +7,30 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/visitor-stats-geoip-update {{ visitor_stats_dir }} {{ visitor_stats_geoip_url | replace('%', '%%') }}
+# Not root (security review N3): it downloads and unpacks a file from the
+# internet and parses it with mmdblookup. No capability at all, writes only
+# its data directory; network stays (curl).
+User={{ visitor_stats_user }}
+Group={{ visitor_stats_user }}
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 ProtectSystem=strict
 ReadWritePaths={{ visitor_stats_dir }}
 ProtectHome=true
 PrivateTmp=true
+PrivateDevices=true
 NoNewPrivileges=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
