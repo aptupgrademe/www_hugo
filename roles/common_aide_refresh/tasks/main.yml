@@ -65,6 +65,10 @@
   check_mode: false
   when: aide_db.stat.exists
 
+# In the journal this transient unit shows as "run-uNNNN.service: Failed
+# ... status=4/NOPERMISSION" after every run that found differences:
+# systemd names exit code 4 after the LSB meaning, for AIDE it only means
+# "changed files recorded" (see above) - not a permission problem.
 # RuntimeMaxSec: AIDE 0.19.2 on EL10 hung once with several workers (2.5 h in
 # pcre2_match, found 2026-11-21 in nextcloud_k3s); normal runs take under a minute.
 - name: AIDE refresh | Compare with the baseline and write the new database (one scan)

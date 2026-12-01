@@ -120,8 +120,8 @@
     state: absent
 
 
-# The path is tied to the Python version of dnf (3.9 on EL 9); on EL 10
-# it would have to change.
+# The path is tied to the Python version of dnf (3.12 on AlmaLinux 10, 3.9 on
+# EL 9): a Python change in a new minor release moves it.
 # -----------------------------------------------------------------------------
 # Auto-propupd after ANY dnf transaction (manual and automatic)
 # A native dnf plugin is the most reliable hook – it runs in the same
