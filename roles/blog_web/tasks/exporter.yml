@@ -17,15 +17,24 @@
 - name: Exporter | Install the pinned release
   when: nginx_exporter_version not in (_ngx_exp_version.stdout | default('') + _ngx_exp_version.stderr | default(''))
   block:
+    # Not in /tmp: a fixed name in a world-writable directory lets a local
+    # user put the file there first (nextcloud_k3s inside check I7, 27f2591).
+    - name: Exporter | Download directory (root only)
+      ansible.builtin.file:
+        path: "{{ download_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
     - name: Exporter | Download
       ansible.builtin.get_url:
         url: "https://github.com/nginx/nginx-prometheus-exporter/releases/download/v{{ nginx_exporter_version }}/nginx-prometheus-exporter_{{ nginx_exporter_version }}_linux_amd64.tar.gz"
-        dest: "/tmp/nginx-prometheus-exporter-{{ nginx_exporter_version }}.tar.gz"
+        dest: "{{ download_dir }}/nginx-prometheus-exporter-{{ nginx_exporter_version }}.tar.gz"
         checksum: "sha256:{{ nginx_exporter_sha256 }}"
         mode: "0600"
     - name: Exporter | Extract the binary
       ansible.builtin.unarchive:
-        src: "/tmp/nginx-prometheus-exporter-{{ nginx_exporter_version }}.tar.gz"
+        src: "{{ download_dir }}/nginx-prometheus-exporter-{{ nginx_exporter_version }}.tar.gz"
         dest: /usr/local/bin
         remote_src: true
         include: [nginx-prometheus-exporter]
@@ -38,7 +47,7 @@
       changed_when: false
     - name: Exporter | Remove the download
       ansible.builtin.file:
-        path: "/tmp/nginx-prometheus-exporter-{{ nginx_exporter_version }}.tar.gz"
+        path: "{{ download_dir }}/nginx-prometheus-exporter-{{ nginx_exporter_version }}.tar.gz"
         state: absent
 
 - name: Exporter | Service

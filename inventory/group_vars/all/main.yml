@@ -24,6 +24,12 @@ dnf_automatic_vendor_repos:
   - nginx-mainline
   - grafana
 
+# Where the roles download and unpack release archives on the host (Prometheus,
+# the exporters, the Grafana dashboards). Mode 0700 root: until 2026-12-02
+# this was /tmp, with fixed names and the archive's foreign owner
+# (nextcloud_k3s inside check I7, review N10).
+download_dir: /root/.ansible/downloads
+
 # Monitoring
 prometheus_retention: "30d"
 # grafana_admin_pass: set per host in host_vars/<host>/vault.yml
