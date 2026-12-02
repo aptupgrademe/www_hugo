@@ -17,13 +17,13 @@ Daily trend (what the blog_visitor_stats role runs from a systemd timer):
 
     --record appends ONE line of aggregated numbers per day (visitors, page
     views, countries, search-engine arrivals) - no IP, not even masked. That
-    file is what makes week-over-week trends possible at all, given that the
-    raw logs only cover ~4 days (see "Known limits" below). Re-recording a
-    day replaces its line.
+    file is what makes trends beyond two weeks possible at all, given that
+    the raw logs only cover 14 days (see "Known limits" below). Re-recording
+    a day replaces its line.
 
-Usage (from a workstation, one shot):
-    scp -P 10022 scripts/analytics/visitor-stats.py root@<host>:/tmp/
-    ssh -p 10022 root@<host> 'python3 /tmp/visitor-stats.py'
+Usage (from a workstation, one shot; the role installs this file as
+/usr/local/sbin/visitor-stats, <port> is the host's SSH port):
+    ssh -p <port> root@<host> visitor-stats --days 7
 
 -------------------------------------------------------------------------------
 What counts as a "regular visitor"
