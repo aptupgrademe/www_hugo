@@ -76,6 +76,11 @@ fail2ban-client set nginx-bad-paths unbanip &lt;address&gt;</code></pre>
 <tr><td>Backup ohne Gerätedateien und setuid-Bits</td><td>–</td><td>Nächster Backup-Lauf grün (Monit <code>blog_backup</code>)</td><td>revert</td></tr>
 <tr><td><strong>Vorbereitet, aus:</strong> Login-Alarm aus dem Journal mit Schlüssel-Allowlist, root-<code>authorized_keys</code> aus dem Inventar (exklusiv), Backup-Gate</td><td><code>ssh_login_alert_known_keys</code>, <code>ssh_root_authorized_keys</code>, <code>ssh_backup_gate_enabled</code></td><td>Siehe die <code>vars.yml.example</code>-Dateien und <code>scripts/blog-backup/README.md</code>. Exklusive Schlüssel: zuerst Testhost, Konsole offen, zweite Sitzung angemeldet</td><td>Variablen entfernen</td></tr>
 </table>
+<h2>Sicherheitsänderungen vom 02.12.2026</h2>
+<p>Aus der zweiten Review-Runde (Übernahme der Fixes aus nextcloud_k3s und der Blog-Review). Es gilt dasselbe wie oben: zuerst der Testhost, zuerst der Check-Lauf.</p>
+<table><tr><th>Änderung</th><th>Schalter</th><th>Prüfung auf dem Host</th><th>Rückweg</th></tr>
+<tr><td>Portscan-Sperre (<code>scanban4/6</code>) verwirft nur Verbindungen, die die gesperrte Seite selbst aufbaut. SYNs lassen sich fälschen; Antworten auf eigene Verbindungen des Hosts (DNS, Mail-Relay, Updates) kommen weiter an</td><td>–</td><td><code>nft list chain inet filter input | grep scanban</code> zeigt <code>ct direction original</code></td><td>revert</td></tr>
+</table>
 <h2>Fehlersuche</h2>
 <p>Ein Dienst kann „active“ sein und trotzdem in der falschen SELinux-Domäne laufen. Nach jeder Änderung an Unit oder Sandbox deshalb <code>ps -eZ</code> prüfen.</p>
 <pre><code>systemctl status nginx
