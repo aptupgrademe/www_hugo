@@ -192,6 +192,15 @@
       # does not exist on this host is fine). /etc/shadow cannot be covered:
       # SELinux denies systemd the mount over shadow_t (alloy did not start).
       InaccessiblePaths=-/root -/etc/msmtprc -/etc/ssh
+      # Added 2026-12-02 (review N9, nextcloud_k3s 348b03d, with the paths of
+      # this host) - the list had forgotten: the TLS private keys (certbot
+      # and the self-signed pair), Monit's configuration (mail relay
+      # password) and Grafana's ini and database. Alloy reads the journal,
+      # /var/log/nginx, /var/log/audit and fail2ban.log, none of which is
+      # below these paths; /home is hidden by ProtectHome. Still a deny list:
+      # what is not named stays readable.
+      InaccessiblePaths=-/etc/letsencrypt -/etc/nginx/tls -/etc/monitrc -/etc/monit.d
+      InaccessiblePaths=-/etc/grafana -/var/lib/grafana
   notify: restart alloy
   ignore_errors: "{{ ansible_check_mode }}"   # first --check: directory not there yet
 
