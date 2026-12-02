@@ -137,7 +137,18 @@
 # GeoIP download above, which Ansible runs as root) change owner here, so the
 # timers can replace them. Last task, so a first run leaves nothing for the
 # drift check. Owner only - recurse with mode would make every
-# file executable.
+# file executable. The recursive pass only runs when find sees a file with
+# another owner (blog review C2, 2026-12-01): until then it walked the whole
+# tree in every run, also in the years when everything already fits. The
+# find is read-only, so it also runs in --check.
+- name: Visitor stats | Anything in the data directory not owned by the service user?
+  ansible.builtin.command: >-
+    find {{ visitor_stats_dir }} ( ! -user {{ visitor_stats_user }} -o ! -group {{ visitor_stats_user }} ) -print -quit
+  register: visitor_stats_foreign
+  changed_when: false
+  check_mode: false
+  failed_when: false   # first --check: user and directory do not exist yet
+
 - name: Visitor stats | Files in the data directory belong to the service user
   ansible.builtin.file:
     path: "{{ visitor_stats_dir }}"
@@ -145,3 +156,4 @@
     owner: "{{ visitor_stats_user }}"
     group: "{{ visitor_stats_user }}"
     recurse: true
+  when: visitor_stats_foreign.rc != 0 or visitor_stats_foreign.stdout | length > 0
