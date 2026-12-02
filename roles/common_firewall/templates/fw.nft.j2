@@ -304,6 +304,14 @@ table inet filter {
     # No outgoing QUIC (udp dport 443): everything calling out from this host
     # (dnf, curl in Ansible tasks, the ACME client) speaks plain HTTP/TCP, and
     # nothing here is a browser that would upgrade to HTTP/3.
+    # Before it: only root reaches a web port on a link-local address, above
+    # all a provider's metadata service (169.254.169.254: cloud-init user
+    # data, keys, network details). 80/443 are open for every uid here, so
+    # any hijacked service of the host (Grafana, Alloy, the deploy user)
+    # could ask it (review F9, 2026-12-01, same as nextcloud_k3s 5c09cd2).
+    # cloud-init runs as root and keeps its access; DNS or NTP on a
+    # link-local address are other ports and not affected.
+    ip daddr 169.254.0.0/16 tcp dport { 80, 443 } meta skuid != 0 counter reject with tcp reset
     tcp dport { 80, 443 } ct state new accept
 
     # SMTP submission (msmtp – rkhunter/cron/dnf-automatic )
