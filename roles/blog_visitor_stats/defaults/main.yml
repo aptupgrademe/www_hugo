@@ -12,6 +12,19 @@ visitor_stats_dir: /var/lib/visitor-stats
 # longer root). Owns visitor_stats_dir.
 visitor_stats_user: visitor-stats
 
+# How the daily service reads /var/log/nginx (blog review B3, 2026-12-01).
+# Empty (default): through CAP_DAC_READ_SEARCH, which can read every file on
+# the host; the unit hides a list of secrets from it, and a list like that is
+# never complete. Set to the group that may read the logs and the service
+# runs without any capability, as a member of that group. Check on the host
+# first - the directory must let the group in and every log, rotated ones
+# included, must be group-readable:
+#   stat -c '%U:%G %a %n' /var/log/nginx /var/log/nginx/*
+# (packages from nginx.org normally create the logs as nginx:adm 0640, then
+# the value is "adm"). Afterwards start visitor-stats-daily.service once and
+# compare the recorded line with the day before.
+visitor_stats_log_group: ""
+
 # Prefixes to keep out of the numbers entirely - typically your own
 # connections, which otherwise dominate a small blog's statistics. Set it in
 # the (gitignored) host_vars, not here: it is your address.

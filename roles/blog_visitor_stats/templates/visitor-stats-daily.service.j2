@@ -23,14 +23,25 @@ IOSchedulingClass=idle
 # crafted log line cannot send anything anywhere.
 User={{ visitor_stats_user }}
 Group={{ visitor_stats_user }}
+{% if visitor_stats_log_group | length > 0 %}
+{# Blog review B3 (2026-12-01): with visitor_stats_log_group set, the service
+   reads the nginx logs as a member of that group and has no capability at
+   all. Jinja comment, so the unit rendered without the group stays
+   byte-identical to the one before this switch existed. #}
+SupplementaryGroups={{ visitor_stats_log_group }}
+CapabilityBoundingSet=
+{% else %}
 AmbientCapabilities=CAP_DAC_READ_SEARCH
 CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+{% endif %}
 PrivateNetwork=true
 RestrictAddressFamilies=AF_UNIX
 ProtectSystem=strict
 ReadWritePaths={{ visitor_stats_dir }}
+{% if visitor_stats_log_group | length == 0 %}
 # The read capability would reach these too - hide them.
 InaccessiblePaths=-/etc/letsencrypt -/etc/ssh -/etc/shadow -/etc/gshadow -/etc/msmtprc -/etc/grafana -/var/lib/grafana -/etc/monitrc
+{% endif %}
 ProtectHome=true
 PrivateTmp=true
 PrivateDevices=true
