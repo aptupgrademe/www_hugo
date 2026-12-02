@@ -141,13 +141,34 @@
 # nginx from nginx.org, mainline: only 1.31 and newer survive a reload without hanging
 # HTTP/3 connections (with quic_bpf). Measured on 2026-11-06 with held connections:
 # AlmaLinux 1.26.3 hung 40 of 320 requests, stable 1.30.6 40 of 1,000, 1.31.8 0 of 1,600.
+# The signing keys as a local file with a pinned SHA-256 instead of
+# gpgkey=https://... (since 2026-12-02, review F12 of nextcloud_k3s, bc93c3a):
+# with the URL, dnf -y imported whatever key the server offered as soon as a
+# package was signed with it. The file of 2026-12-02 holds three keys:
+#   573B FD6B 3D8F BC64 1079 A6AB ABF5 BD82 7BD9 BF62  (2011, expires 2027-05-24)
+#   8540 A6F1 8833 A80E 9C16 53A4 2FD2 1310 B49F 6B46  (2024, signing-key-2)
+#   9E9B E90E ACBC DE69 FE9B 204C BCDC D8A3 8D88 A2B3  (2024, signing-key-3)
+# When nginx.org changes the file, a host that already has it keeps working
+# (the checksum of the local copy still matches, nothing is downloaded); a
+# new host stops here until the new checksum is pinned, and packages signed
+# with a key that is not in the file are refused. That is the point - but
+# nginx security updates then wait for this pin.
+- name: Packages | nginx.org signing keys as a local file (pinned SHA-256)
+  ansible.builtin.get_url:
+    url: https://nginx.org/keys/nginx_signing.key
+    dest: /etc/pki/rpm-gpg/RPM-GPG-KEY-nginx
+    checksum: "sha256:55385da31d198fa6a5012d40ae98ecb272a6c4e8fffffba94719ffd3e87de37a"
+    owner: root
+    group: root
+    mode: "0644"
+
 - name: Packages | nginx.org repository
   ansible.builtin.yum_repository:
     name: nginx-mainline
     description: nginx mainline repo
     baseurl: https://nginx.org/packages/mainline/centos/$releasever/$basearch/
     gpgcheck: true
-    gpgkey: https://nginx.org/keys/nginx_signing.key
+    gpgkey: file:///etc/pki/rpm-gpg/RPM-GPG-KEY-nginx
     enabled: true
     module_hotfixes: true
 
