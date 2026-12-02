@@ -36,6 +36,37 @@ aide_update_dnf_side_effects:
   - '^/usr/share/info/dir$'
   - '^/usr/lib/fontconfig/cache/'
 
+# Selection lines added to aide.conf for paths the distribution file checks
+# with PERMS only (review I1 of nextcloud_k3s, 85b3963; see the task).
+# NORMAL = hash, size, times, inode and permissions. The list is the blog's
+# own: nginx and certbot's renewal hook instead of the database and K3s
+# paths. /etc/nginx/tls holds the self-signed pair and links into
+# /etc/letsencrypt/live; a renewal changes neither, and /etc/letsencrypt
+# itself stays out because certbot rewrites it. The SSH country list is
+# rebuilt weekly by ssh-geo-update and keeps PERMS. A path that does not
+# exist on a host is simply not matched.
+aide_content_rules:
+  - '/etc/ssh NORMAL'
+  - '/etc/monitrc$ NORMAL'
+  - '/etc/monit.d NORMAL'
+  - '/etc/fail2ban NORMAL'
+  - '/etc/selinux/config$ NORMAL'
+  - '/etc/msmtprc$ NORMAL'
+  - '/etc/nginx NORMAL'
+  - '/etc/letsencrypt/renewal-hooks NORMAL'
+  - '/etc/grafana NORMAL'
+  - '/etc/prometheus NORMAL'
+  - '/etc/loki NORMAL'
+  - '/etc/alloy NORMAL'
+  - '/etc/sysconfig/nftables\.conf$ NORMAL'
+  - '/etc/nftables NORMAL'
+  - '/etc/nftables/ssh-geo\.nft$ PERMS'
+  - '/etc/environment$ NORMAL'
+  - '/etc/nsswitch.conf$ NORMAL'
+  - '/etc/ld.so.preload$ NORMAL'
+  - '/root/\.ssh NORMAL'
+  - '/root/\.(bashrc|bash_profile|bash_logout|profile)$ NORMAL'
+
 # CIS: journald and rsyslog not active together. true = rsyslog stopped,
 # disabled and masked, journald stops forwarding to syslog; logs are only in
 # the journal (fail2ban, Loki/Alloy and Monit read it, nothing in this repo
