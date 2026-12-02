@@ -4,6 +4,7 @@
   ansible.builtin.set_fact:
     _codes: "{{ dict(_v_paths.results | map(attribute='item') | zip(_v_paths.results | map(attribute='stdout'))) }}"
     _site_ports: "{{ (_v_ports.stdout | default('') | trim).split() }}"
+    _d_protections: "{{ _v_protections.stdout_lines | default([]) | select('match', 'FAIL') | join('; ') }}"
 
 - name: Verify | Build the check list
   ansible.builtin.set_fact:
@@ -33,6 +34,7 @@
       - ['nginx version hidden', "{{ 'nginx/' not in (_v_headers.stdout | default('')) }}", '']
       - ['no PHP, K3s or database installed', "{{ (_v_absent.stdout | default('x') | trim) == '' }}", "{{ _v_absent.stdout | default('?') | trim }}"]
       - ['nginx egress blocked', "{{ (_v_egress.stdout | default('') | trim) == 'blocked' }}", "{{ _v_egress.stdout | default('?') | trim }}"]
+      - ['review protections active', "{{ (_v_protections.stdout_lines | default([]) | last | default('')) == 'RESULT 0' }}", "{{ _d_protections }}"]
       - ['only 80, 443 and SSH public', "{{ _site_ports | difference(['80', '443', ansible_port | string, '10022']) | length == 0 }}", "{{ _site_ports | join(' ') }}"]
       - ['certificate served', "{{ 'notAfter' in (_v_cert.stdout | default('')) }}", "{{ _v_cert.stdout | default('?') | replace('\n', ' ') }}"]
 
@@ -54,9 +56,17 @@
   no_log: true
   when: not ansible_check_mode
 
+- name: Verify | Failed checks that do not stop the play
+  ansible.builtin.debug:
+    msg: "Not ok, look at the report above: {{ _failed_checks_list | intersect(verify_noncritical_checks) | join(', ') }}"
+  when: _failed_checks_list | intersect(verify_noncritical_checks) | length > 0
+
+# verify_noncritical_checks (defaults) are reported and mailed like the others
+# but do not stop the play: a first run ends without the loopback guard by
+# design (the monitoring users do not exist yet when the firewall is written).
 - name: Verify | All checks passed?
   ansible.builtin.assert:
-    that: _failed_checks_list | length == 0
+    that: _failed_checks_list | difference(verify_noncritical_checks) | length == 0
     quiet: true
     fail_msg: "Failed checks: {{ _failed_checks_list | join(', ') }}"
-    success_msg: "All {{ _checks | length }} checks passed."
+    success_msg: "No critical check failed ({{ _checks | length - _failed_checks_list | length }}/{{ _checks | length }} ok)."

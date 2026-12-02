@@ -12,3 +12,8 @@ verify_http_timeout: 15
 
 # Minimum number of expected fail2ban jails
 verify_f2ban_min_jails: 4
+
+# Checks that are reported and mailed but do not fail the play (names as in
+# the check list of tasks/report.yml).
+verify_noncritical_checks:
+  - review protections active
