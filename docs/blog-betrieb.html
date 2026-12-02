@@ -52,7 +52,7 @@ systemctl show nginx -p AmbientCapabilities -p CapabilityBoundingSet</code></pre
 fail2ban-client status nginx-bad-paths
 nft list set inet filter f2b_bad_paths4
 fail2ban-client set nginx-bad-paths unbanip &lt;address&gt;</code></pre>
-<p>Nie von einem eigenen Rechner aus verbotene Pfade aufrufen: Zwei Treffer sperren die Adresse für 24 Stunden.</p>
+<p>Nie von einem eigenen Rechner aus verbotene Pfade aufrufen: Zwei Treffer sperren die Adresse für eine Stunde.</p>
 <h2>Überwachung</h2>
 <p>Grafana ist unter <code>/grafana/</code> erreichbar, nur aus der Länderliste. Alarme kommen per Mail von Grafana und von Monit. Loki hält die Logs 14 Tage, die Zugriffslogs liegen 14 Tage auf der Platte. Besucherzahlen liegen nur als Tagessummen in <code>/var/lib/visitor-stats/</code>, berechnet auf dem Host, ohne DNS-Abfrage der Besucheradressen.</p>
 <h2>Sicherung</h2>
@@ -80,6 +80,7 @@ fail2ban-client set nginx-bad-paths unbanip &lt;address&gt;</code></pre>
 <p>Aus der zweiten Review-Runde (Übernahme der Fixes aus nextcloud_k3s und der Blog-Review). Es gilt dasselbe wie oben: zuerst der Testhost, zuerst der Check-Lauf.</p>
 <table><tr><th>Änderung</th><th>Schalter</th><th>Prüfung auf dem Host</th><th>Rückweg</th></tr>
 <tr><td>Portscan-Sperre (<code>scanban4/6</code>) verwirft nur Verbindungen, die die gesperrte Seite selbst aufbaut. SYNs lassen sich fälschen; Antworten auf eigene Verbindungen des Hosts (DNS, Mail-Relay, Updates) kommen weiter an</td><td>–</td><td><code>nft list chain inet filter input | grep scanban</code> zeigt <code>ct direction original</code></td><td>revert</td></tr>
+<tr><td>fail2ban: Das Access-Log endet mit dem Header <code>Sec-Fetch-Site</code> des Browsers; die drei Web-Jails ignorieren <code>cross-site</code>-Abrufe (eine fremde Seite konnte ihre Besucher sperren lassen). <code>nginx-bad-paths</code> sperrt 1 h statt 24 h und zählt nicht mehr für <code>recidive</code>. Preis: Ein Scanner, der den Header selbst mitschickt, entgeht den Web-Jails; Rate-Limit und Portscan-Sperre bleiben</td><td>–</td><td><code>tail -1 /var/log/nginx/access.log</code> endet auf <code>"-"</code> (curl) oder <code>"same-origin"</code>/<code>"none"</code> (Browser); <code>fail2ban-client get recidive ignoreregex</code></td><td>revert (lädt nginx neu, startet fail2ban neu)</td></tr>
 </table>
 <h2>Fehlersuche</h2>
 <p>Ein Dienst kann „active“ sein und trotzdem in der falschen SELinux-Domäne laufen. Nach jeder Änderung an Unit oder Sandbox deshalb <code>ps -eZ</code> prüfen.</p>

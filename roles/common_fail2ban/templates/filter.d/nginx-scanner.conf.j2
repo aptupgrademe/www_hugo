@@ -8,4 +8,7 @@
 [Definition]
 failregex = ^<HOST> - \S+ [^"]*"\S+\s+\S+\s+HTTP/\S+"\s+40[34]\s+\d+
 
-ignoreregex =
+# Requests a foreign page triggered in a visitor's browser (Sec-Fetch-Site
+# "cross-site", last field of the access log) never count: otherwise any web
+# page or HTML mail could get its visitors banned (review N3, 2026-12-01).
+ignoreregex = "cross-site"\s*$

@@ -13,4 +13,7 @@
 [Definition]
 failregex = ^<HOST> - \S+ [^"]*"POST /grafana/login\s+HTTP/\S+"\s+401\b
 
-ignoreregex =
+# Requests a foreign page triggered in a visitor's browser (Sec-Fetch-Site
+# "cross-site", last field of the access log) never count: otherwise any web
+# page or HTML mail could get its visitors banned (review N3, 2026-12-01).
+ignoreregex = "cross-site"\s*$

@@ -52,7 +52,7 @@ systemctl show nginx -p AmbientCapabilities -p CapabilityBoundingSet</code></pre
 fail2ban-client status nginx-bad-paths
 nft list set inet filter f2b_bad_paths4
 fail2ban-client set nginx-bad-paths unbanip &lt;address&gt;</code></pre>
-<p>Never request forbidden paths from your own machine: two hits ban the address for 24 hours.</p>
+<p>Never request forbidden paths from your own machine: two hits ban the address for one hour.</p>
 <h2>Monitoring</h2>
 <p>Grafana is at <code>/grafana/</code>, from the country list only. Alerts arrive by mail from Grafana and from Monit. Loki keeps logs for 14 days, and access logs stay on disk for 14 days. Visitor numbers exist only as daily totals in <code>/var/lib/visitor-stats/</code>, computed on the host without any DNS lookup of visitor addresses.</p>
 <h2>Backup</h2>
@@ -80,6 +80,7 @@ fail2ban-client set nginx-bad-paths unbanip &lt;address&gt;</code></pre>
 <p>From the second review round (ports of the nextcloud_k3s fixes and the blog review). Same rules as above: test host first, check run first.</p>
 <table><tr><th>Change</th><th>Switch</th><th>Check on the host</th><th>Way back</th></tr>
 <tr><td>Port-scan ban (<code>scanban4/6</code>) drops only connections the banned side opened. SYNs can be spoofed; replies to the host's own connections (DNS, mail relay, updates) still pass</td><td>–</td><td><code>nft list chain inet filter input | grep scanban</code> shows <code>ct direction original</code></td><td>revert</td></tr>
+<tr><td>fail2ban: the access log ends with the browser's <code>Sec-Fetch-Site</code> header; the three web jails ignore <code>cross-site</code> requests (a foreign page could get its visitors banned). <code>nginx-bad-paths</code> bans 1 h instead of 24 h and no longer counts for <code>recidive</code>. Price: a scanner that sends the header itself escapes the web jails; the rate limit and the port-scan ban remain</td><td>–</td><td><code>tail -1 /var/log/nginx/access.log</code> ends in <code>"-"</code> (curl) or <code>"same-origin"</code>/<code>"none"</code> (browser); <code>fail2ban-client get recidive ignoreregex</code></td><td>revert (reloads nginx, restarts fail2ban)</td></tr>
 </table>
 <h2>Troubleshooting</h2>
 <p>A service can be "active" and still run in the wrong SELinux domain. Check <code>ps -eZ</code> after every unit or sandbox change.</p>

@@ -102,8 +102,11 @@ So this host runs mainline, with `quic_bpf on` and `worker_shutdown_timeout 30s`
 | `sshd` | Failed SSH login (3×) | 1 h |
 | `nginx-grafana-login` | Failed Grafana login (5× / 10 min) | 1 h |
 | `nginx-scanner` | 403/404 storm (20× / 60 s) | 1 h |
-| `nginx-bad-paths` | Known-malicious paths, including `/wp-login.php` (2×) | 24 h |
-| `recidive` | Banned 3× in one day | 30 days |
+| `nginx-bad-paths` | Known-malicious paths, including `/wp-login.php` (2×) | 1 h |
+| `recidive` | Banned 3× in one day (bad-paths bans not counted) | 30 days |
+
+The access log ends with the browser's `Sec-Fetch-Site` header; the three web jails ignore
+`cross-site` requests, so a foreign page cannot get its visitors banned.
 
 ### Hardening
 

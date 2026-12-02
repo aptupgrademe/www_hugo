@@ -10,11 +10,12 @@
 #   sshd                  – SSH brute-force (systemd backend)
 #   nginx-grafana-login   – failed logins at /grafana/
 #   nginx-scanner         – repeated 403/404 responses (directory scanners)
-#   nginx-bad-paths       – known-malicious paths (/.env, webshells, /wp-login.php, etc.)
-#   recidive              – repeat offenders (banned 3×/day) → 30-day ban
+#   nginx-bad-paths       – known-malicious paths (/.env, webshells, /wp-login.php, etc.), 1 h
+#   recidive              – repeat offenders (banned 3×/day, bad-paths not counted) → 30-day ban
 #
 # HTTP jails read /var/log/nginx/access.log (real client IPs). There is no
 # login for visitors on this site any more; the only login is Grafana's.
+# Lines whose last field (Sec-Fetch-Site) is "cross-site" never count.
 # =============================================================================
 
 [DEFAULT]
@@ -85,7 +86,10 @@ findtime = 60
 # HTTP – known-malicious path access
 # These paths (.env, webshells, phpMyAdmin, etc.) have no legitimate use.
 # Ban immediately after 2 hits (one hit could be a coincidence, two is intent).
-# bantime overrides DEFAULT to 24 h regardless of fail2ban_bantime.
+# Only 1 h, and recidive leaves this jail out (review N3, 2026-12-01): a
+# foreign page can make browsers request these paths, and a forced ban used
+# to last 24 h, after three of them 30 days. Real scanners still land in
+# nginx-scanner and the port-scan ban.
 # -----------------------------------------------------------------------------
 [nginx-bad-paths]
 enabled  = true
@@ -96,7 +100,7 @@ logpath  = /var/log/nginx/access.log
 backend  = polling
 maxretry = 2
 findtime = 3600
-bantime  = 86400
+bantime  = 3600
 
 
 # -----------------------------------------------------------------------------
@@ -107,7 +111,10 @@ bantime  = 86400
 # -----------------------------------------------------------------------------
 [recidive]
 enabled   = true
-filter    = recidive
+# Bans of nginx-bad-paths do not count (see there, review N3). The filter's
+# own _jailname parameter does not work for this (tested in nextcloud_k3s
+# with fail2ban-regex 1.1.0: still matched); ignoreregex does.
+filter    = recidive[ignoreregex="\[nginx-bad-paths\]\s+Ban"]
 logpath   = /var/log/fail2ban.log
 action    = nftables-banned-sets[setname=f2b_{{ fail2ban_nft_jails['recidive'] }}]
 backend   = polling

@@ -17,9 +17,9 @@ fail() { echo "FAIL $*"; fails=$((fails + 1)); }
 # --- 1. canned lines ----------------------------------------------------------
 pre='192.0.2.50 - - [26/Oct/2026:07:00:00 +0000]'
 declare -A LINE=(
-  [nginx-grafana-login]="$pre \"POST /grafana/login HTTP/1.1\" 401 52 \"-\" \"test\""
-  [nginx-scanner]="$pre \"GET /nothing-here HTTP/1.1\" 404 548 \"-\" \"test\""
-  [nginx-bad-paths]="$pre \"GET /.env HTTP/1.1\" 404 548 \"-\" \"test\""
+  [nginx-grafana-login]="$pre \"POST /grafana/login HTTP/1.1\" 401 52 \"-\" \"test\" \"-\""
+  [nginx-scanner]="$pre \"GET /nothing-here HTTP/1.1\" 404 548 \"-\" \"test\" \"-\""
+  [nginx-bad-paths]="$pre \"GET /.env HTTP/1.1\" 404 548 \"-\" \"test\" \"-\""
   [sshd]="Oct 26 08:00:00 host sshd-session[4242]: Invalid user test from 192.0.2.50 port 4242"
 )
 for f in "${!LINE[@]}"; do
