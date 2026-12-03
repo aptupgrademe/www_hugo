@@ -1,0 +1,64 @@
+#!/usr/bin/python3
+# {{ ansible_managed }}
+# TLS 1.3-only watch (2026-12-03): counts, for the last 2 hours, the clients
+# whose TLS handshake failed because they offer no TLS 1.3 ("unsupported
+# protocol" in tls-handshake.log) against the clients served successfully
+# (access.log). One line per run goes to {{ blog_web_tls_watch_state }};
+# above the threshold a mail goes out, so TLS 1.2 can be switched back on.
+import glob
+import re
+import subprocess
+from datetime import datetime, timedelta
+
+WINDOW = timedelta(hours=2)
+MIN_IPS = {{ blog_web_tls_watch_min_ips }}
+MAX_SHARE = {{ blog_web_tls_watch_max_share }}
+now = datetime.now()
+since = now - WINDOW
+
+
+def files(base):
+    # current file plus the uncompressed day before (delaycompress)
+    return [p for p in glob.glob(base + "*") if not p.endswith(".gz")]
+
+
+fail_ips, fail_conns = set(), 0
+err_re = re.compile(r"^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d) .*unsupported protocol.*client: ([^,]+)")
+for p in files("/var/log/nginx/tls-handshake.log"):
+    with open(p, errors="replace") as f:
+        for line in f:
+            m = err_re.match(line)
+            if m and datetime.strptime(m.group(1), "%Y/%m/%d %H:%M:%S") >= since:
+                fail_ips.add(m.group(2))
+                fail_conns += 1
+
+ok_ips = set()
+acc_re = re.compile(r"^(\S+) .*?\[(\d\d/\w{3}/\d{4}:\d\d:\d\d:\d\d)")
+for p in files("/var/log/nginx/access.log"):
+    with open(p, errors="replace") as f:
+        for line in f:
+            m = acc_re.match(line)
+            if m and datetime.strptime(m.group(2), "%d/%b/%Y:%H:%M:%S") >= since:
+                ok_ips.add(m.group(1))
+
+total = len(fail_ips | ok_ips)
+share = len(fail_ips) / total if total else 0.0
+alarm = len(fail_ips) >= MIN_IPS and share > MAX_SHARE
+line = (f"{now:%Y-%m-%d %H:%M} fail_ips={len(fail_ips)} fail_conns={fail_conns} "
+        f"ok_ips={len(ok_ips)} share={share:.1%}{' ALARM' if alarm else ''}\n")
+try:
+    with open("{{ blog_web_tls_watch_state }}") as f:
+        was_alarm = f.read().splitlines()[-1].endswith("ALARM")
+except (OSError, IndexError):
+    was_alarm = False
+with open("{{ blog_web_tls_watch_state }}", "a") as f:
+    f.write(line)
+
+# one mail when the alarm starts, not every 2 hours
+if alarm and not was_alarm:
+    body = (line + "\nClients without TLS 1.3 (last 2 h):\n" + "\n".join(sorted(fail_ips)[:50]) +
+            "\n\nIf these are real visitors (not scanners): set ssl_protocols back to "
+            "TLSv1.2 TLSv1.3 in roles/blog_web/templates/nginx.conf.j2.\n")
+    subprocess.run(["/usr/local/sbin/night-mail", "-s",
+                    f"[{subprocess.getoutput('hostname -f')}] TLS 1.3 only: {len(fail_ips)} clients failed ({share:.1%})",
+                    "{{ blog_web_tls_watch_mail }}"], input=body, text=True, check=False)

@@ -424,5 +424,29 @@
           endscript
       }
 
+# Temporary (2026-12-03): watches how many clients fail since TLS 1.3 only.
+- name: Web | TLS 1.3 watch script
+  ansible.builtin.template:
+    src: tls-watch.py.j2
+    dest: /usr/local/sbin/tls-watch
+    owner: root
+    group: root
+    mode: "0750"
+  when: blog_web_tls_watch | bool
+
+- name: Web | TLS 1.3 watch every 2 hours
+  ansible.builtin.cron:
+    name: tls watch
+    minute: "7"
+    hour: "*/2"
+    job: /usr/local/sbin/tls-watch
+    state: "{{ 'present' if blog_web_tls_watch | bool else 'absent' }}"
+
+- name: Web | TLS 1.3 watch script removed when off
+  ansible.builtin.file:
+    path: /usr/local/sbin/tls-watch
+    state: absent
+  when: not blog_web_tls_watch | bool
+
 - name: Web | Exporter
   ansible.builtin.import_tasks: exporter.yml

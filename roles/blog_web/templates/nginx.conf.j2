@@ -29,6 +29,12 @@ http {
     # visitor-stats and the filters anchor at the start of the line.
     log_format main '$remote_addr - $remote_user [$time_local] "$request" $status $body_bytes_sent "$http_referer" "$http_user_agent" "$http_sec_fetch_site"';
     access_log /var/log/nginx/access.log main;
+{% if blog_web_tls_handshake_log | bool %}
+    # An error_log in the http block replaces the global one for http traffic,
+    # so error.log is repeated here next to the info-level handshake log.
+    error_log /var/log/nginx/error.log warn;
+    error_log /var/log/nginx/tls-handshake.log info;
+{% endif %}
 
     sendfile on;
     tcp_nopush on;

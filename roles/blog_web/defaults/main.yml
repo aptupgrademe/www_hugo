@@ -13,6 +13,19 @@ blog_web_acme_enabled: true
 blog_web_acme_email: "{{ email }}"
 # HTTP/3 (QUIC). Needs UDP 443 in common_firewall, which reads the same switch.
 blog_web_http3: true
+# Separate info-level error log for the HTTP context. Handshake failures (e.g. a
+# client that only speaks TLS 1.2: "unsupported protocol") are logged at info
+# level only, so the main error.log (warn) never shows them. Added 2026-12-03 to
+# watch the TLS 1.3-only switch; fail2ban does not read this file.
+blog_web_tls_handshake_log: true
+# Watch for the TLS 1.3-only switch: every 2 h count clients that failed the
+# handshake for lack of TLS 1.3 against clients served; mail once when at least
+# min_ips failed AND they are more than max_share of all clients. false removes it.
+blog_web_tls_watch: "{{ blog_web_tls_handshake_log }}"
+blog_web_tls_watch_min_ips: 10
+blog_web_tls_watch_max_share: 0.02
+blog_web_tls_watch_state: /var/log/tls-watch.log
+blog_web_tls_watch_mail: "{{ email }}"
 blog_web_tls_dir: /etc/nginx/tls
 blog_web_acme_webroot: /var/lib/acme-webroot
 blog_web_geo_file: /etc/nginx/geo/admin-geo.conf
