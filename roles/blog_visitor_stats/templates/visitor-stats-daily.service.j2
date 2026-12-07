@@ -40,8 +40,9 @@ ProtectSystem=strict
 ReadWritePaths={{ visitor_stats_dir }}
 {% if visitor_stats_log_group | length == 0 %}
 # The read capability would reach these too - hide them. /etc/shadow and
-# /etc/gshadow cannot be on the list: SELinux (EL10) denies systemd the
-# mount over shadow_t, and the unit then fails before the script starts
+# /etc/gshadow cannot be on the list: SELinux denies systemd the
+# mount over shadow_t (EL9 and EL10 alike: Alloy on the Nextcloud hosts hit
+# the same), and the unit then fails before the script starts
 # ("Failed to set up mount namespacing: /etc/gshadow: Permission denied",
 # every night from 2026-12-03 to 2026-12-07). That gap is one more reason to
 # prefer visitor_stats_log_group, which needs no capability and no list.

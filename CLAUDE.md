@@ -94,6 +94,12 @@ and in the README. This file only points the way and lists the traps.
   ends the script silently. Give such ssh calls `</dev/null`.
 
 ### nftables and fail2ban
+- **External tests never use bait paths.** `/.env`, `/.git/…` and `/wp-login.php` are
+  traps for the `bad-paths`/scanner jails: two such requests from a test on
+  2026-12-07 banned the home IP on both Nextcloud hosts for an hour (web and
+  SSH). Test from outside only with `/status.php`, `/`, `/robots.txt`; check
+  bait-path rules from the host itself (127.0.0.1 is in `ignoreip`) or look at
+  the ingress log.
 - **Replace only our own table** (`table inet filter` / `delete table inet
   filter` / rebuild, one transaction), never `flush ruleset`.
 - **A reload empties our sets** – the handler restarts fail2ban, which re-applies
