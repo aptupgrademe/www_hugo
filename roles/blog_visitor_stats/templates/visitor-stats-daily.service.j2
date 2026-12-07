@@ -39,8 +39,13 @@ RestrictAddressFamilies=AF_UNIX
 ProtectSystem=strict
 ReadWritePaths={{ visitor_stats_dir }}
 {% if visitor_stats_log_group | length == 0 %}
-# The read capability would reach these too - hide them.
-InaccessiblePaths=-/etc/letsencrypt -/etc/ssh -/etc/shadow -/etc/gshadow -/etc/msmtprc -/etc/grafana -/var/lib/grafana -/etc/monitrc
+# The read capability would reach these too - hide them. /etc/shadow and
+# /etc/gshadow cannot be on the list: SELinux (EL10) denies systemd the
+# mount over shadow_t, and the unit then fails before the script starts
+# ("Failed to set up mount namespacing: /etc/gshadow: Permission denied",
+# every night from 2026-12-03 to 2026-12-07). That gap is one more reason to
+# prefer visitor_stats_log_group, which needs no capability and no list.
+InaccessiblePaths=-/etc/letsencrypt -/etc/ssh -/etc/msmtprc -/etc/grafana -/var/lib/grafana -/etc/monitrc
 {% endif %}
 ProtectHome=true
 PrivateTmp=true
