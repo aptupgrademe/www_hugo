@@ -67,8 +67,9 @@ aide_content_rules:
   - '/root/\.ssh NORMAL'
   - '/root/\.(bashrc|bash_profile|bash_logout|profile)$ NORMAL'
 
-# CIS: journald and rsyslog not active together. true = rsyslog stopped,
-# disabled and masked, journald stops forwarding to syslog; logs are only in
+# CIS: journald and rsyslog not active together. true = rsyslog removed
+# (masked 2026-11-23 to 2026-12-08) together with the files it left in
+# /var/log, journald stops forwarding to syslog; logs are only in
 # the journal (fail2ban, Loki/Alloy and Monit read it, nothing in this repo
 # reads /var/log/messages or /var/log/secure). Proven on the Nextcloud hosts
 # (test first, then production, 2026-11-23).
