@@ -318,7 +318,12 @@
     owner: root
     group: root
     mode: "0644"
-    validate: nginx -t -c %s
+    # The test runs in the SSH session with its open-file limit of 1024 and warned
+    # "4096 worker_connections exceed open file resource limit: 1024" (also into
+    # error.log). The service itself gets 65535 from LimitNOFILE in the drop-in;
+    # worker_rlimit_nofile is no fix: nginx would call setrlimit, which SELinux
+    # denies while httpd_setrlimit is off. So the test gets the same limit.
+    validate: /bin/sh -c "ulimit -n 65535 && exec nginx -t -c %s"
   notify: Reload nginx
 
 # "nginx -t" (the validate above) creates an empty pid file while nginx is stopped.
