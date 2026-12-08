@@ -19,6 +19,7 @@
       - ['auditd service', "{{ _v_auditd_svc.stdout | default('') == 'active' }}", '']
       - ['SELinux enforcing', "{{ _v_selinux.stdout | default('') == 'Enforcing' }}", "{{ _v_selinux.stdout | default('?') }}"]
       - ['daemons in their own domain', "{{ (_v_daemon_domains.stdout | default('?') | trim) == '' }}", "{{ _v_daemon_domains.stdout | default('?') | trim }}"]
+      - ['systemd units', "{{ (_v_units.stdout | default('?') | trim) == '' }}", "{{ _v_units.stdout_lines | default(['?']) | join('; ') }}"]
       - ['TCP BBR', "{{ (_v_bbr.stdout | default('') | trim) == 'bbr' }}", '']
       - ['monitoring data and rules', "{{ (_v_data_presence.stdout_lines | default([]) | last | default('')) == 'RESULT 0' }}", "{{ _v_data_presence.stdout_lines | default([]) | select('match', 'FAIL') | join('; ') }}"]
       - ['site answers 200', "{{ _codes['/'] == '200' }}", "{{ _codes['/'] }}"]

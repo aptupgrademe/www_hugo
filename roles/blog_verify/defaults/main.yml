@@ -17,3 +17,4 @@ verify_f2ban_min_jails: 4
 # the check list of tasks/report.yml).
 verify_noncritical_checks:
   - review protections active
+  - systemd units   # a failed timer job is a finding to fix, not a reason to stop a deploy

@@ -120,7 +120,7 @@ spikes (`sysctl_swap_mb`, 0 removes it).
 Grafana dashboards and mail alerts (disk, RAM, CPU, node down, nginx down, job heartbeats,
 SELinux denials, fail2ban errors, OOM kills, error budget), Loki for searchable logs over
 14 days, and Monit as the watchdog for what Prometheus cannot report about itself. All of
-it listens on 127.0.0.1 only. `blog_verify` runs 28 checks at the end of every run, among
+it listens on 127.0.0.1 only. `blog_verify` runs 29 checks at the end of every run, among
 them whether a ban really lands in the kernel and whether metrics really arrive.
 
 ## Requirements
