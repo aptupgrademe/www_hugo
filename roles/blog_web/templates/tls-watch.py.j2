@@ -7,7 +7,9 @@
 # above the threshold a mail goes out, so TLS 1.2 can be switched back on.
 import glob
 import re
+import socket
 import subprocess
+from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import datetime, timedelta
 
 WINDOW = timedelta(hours=2)
@@ -54,9 +56,31 @@ except (OSError, IndexError):
 with open("{{ blog_web_tls_watch_state }}", "a") as f:
     f.write(line)
 
+
+
+def ptr(ip):
+    try:
+        return socket.gethostbyaddr(ip)[0]
+    except OSError:
+        return "-"
+
+
+def reverse_dns(ips):
+    # PTR names show at a glance whether these are cloud scanners or real
+    # access providers; parallel and with an overall limit of 20 s
+    pool = ThreadPoolExecutor(max_workers=16)
+    futs = {ip: pool.submit(ptr, ip) for ip in ips}
+    wait(futs.values(), timeout=20)
+    pool.shutdown(wait=False, cancel_futures=True)
+    return {ip: (f.result() if f.done() else "(timeout)") for ip, f in futs.items()}
+
+
 # one mail when the alarm starts, not every 2 hours
 if alarm and not was_alarm:
-    body = (line + "\nClients without TLS 1.3 (last 2 h):\n" + "\n".join(sorted(fail_ips)[:50]) +
+    shown = sorted(fail_ips)[:50]
+    names = reverse_dns(shown)
+    body = (line + "\nClients without TLS 1.3 (last 2 h), with reverse DNS:\n" +
+            "\n".join(f"{ip:<40} {names[ip]}" for ip in shown) +
             "\n\nIf these are real visitors (not scanners): set ssl_protocols back to "
             "TLSv1.2 TLSv1.3 in roles/blog_web/templates/nginx.conf.j2.\n")
     subprocess.run(["/usr/local/sbin/night-mail", "-s",
