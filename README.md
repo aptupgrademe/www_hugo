@@ -51,8 +51,8 @@ There is no PHP, no database, no container runtime and no login for visitors.
 
 - **nginx.org mainline** instead of the distribution package, because HTTP/3 needs it
   (see below)
-- TLS 1.3 only, AEAD ciphers, ECDHE with hybrid post-quantum `X25519MLKEM768`
-  offered first, session tickets off, HSTS with preload
+- TLS 1.2 and 1.3, AEAD ciphers, ECDHE with hybrid post-quantum `X25519MLKEM768`
+  offered first (TLS 1.3), session tickets off, HSTS with preload
 - The domain is on the HSTS preload list: nobody can click past a certificate warning, so an
   expired certificate takes the site offline for everyone
 - Let's Encrypt through certbot (HTTP-01, webroot); a self-signed certificate until
