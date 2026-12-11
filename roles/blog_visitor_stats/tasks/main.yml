@@ -91,10 +91,11 @@
 
 # First run: fetch the database right away instead of waiting for the 3rd of
 # the month. Non-fatal - the script falls back to the old GeoLite2 file.
+# Through the sandboxed unit, not as root (since 2026-12-11): the directory
+# belongs to the service user, and root must not write or unpack files where
+# that user could have placed a symlink.
 - name: Visitor stats | Initial GeoIP download
-  ansible.builtin.command: >-
-    /usr/local/sbin/visitor-stats-geoip-update {{ visitor_stats_dir }}
-    {{ visitor_stats_geoip_url }}
+  ansible.builtin.command: systemctl start visitor-stats-geoip.service  # noqa: command-instead-of-module - "creates" is needed
   args:
     creates: "{{ visitor_stats_dir }}/dbip-country-lite.mmdb"
   failed_when: false
@@ -112,14 +113,24 @@
 # trend does not start empty. --no-rdns as in the daily service: visitor
 # addresses never go to a DNS server. Days already in the file are only replaced,
 # never duplicated; days the logs no longer cover just fail quietly.
+# As the service user with the rights of the daily unit (since 2026-12-11, not
+# as root - see the GeoIP download above). Its marker is a root-owned file
+# outside the data directory.
 - name: Visitor stats | Backfill the days still in the logs
   ansible.builtin.command: >-
+    systemd-run --wait --pipe --collect --quiet
+    -p User={{ visitor_stats_user }} -p Group={{ visitor_stats_user }}
+    {% if visitor_stats_log_group | length > 0 %}-p SupplementaryGroups={{ visitor_stats_log_group }}
+    {% else %}-p AmbientCapabilities=CAP_DAC_READ_SEARCH -p CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+    {% endif %}
+    -p PrivateNetwork=true -p NoNewPrivileges=true
+    -p ProtectSystem=strict -p ReadWritePaths={{ visitor_stats_dir }}
     /usr/local/sbin/visitor-stats --date {{ '%Y-%m-%d' | strftime(ansible_facts['date_time']['epoch'] | int - item * 86400) }}
     --no-rdns --record {{ visitor_stats_dir }}/daily.jsonl
     {% for net in visitor_stats_exclude %} --exclude {{ net }}{% endfor %}
   loop: [1, 2, 3, 4, 5]
   args:
-    creates: "{{ visitor_stats_dir }}/.backfilled"
+    creates: "{{ visitor_stats_dir }}.backfilled"
   register: visitor_stats_backfill
   # creates skips the command with rc 0 - only a real backfill is a change
   changed_when: visitor_stats_backfill.rc == 0 and not (visitor_stats_backfill.stdout | default('')).startswith('skipped')
@@ -127,15 +138,15 @@
 
 - name: Visitor stats | Mark the backfill as done
   ansible.builtin.file:
-    path: "{{ visitor_stats_dir }}/.backfilled"
+    path: "{{ visitor_stats_dir }}.backfilled"
     state: touch
     mode: "0644"
     modification_time: preserve
     access_time: preserve
 
-# Files written as root before 2026-12-01 (and by the backfill and the first
-# GeoIP download above, which Ansible runs as root) change owner here, so the
-# timers can replace them. Last task, so a first run leaves nothing for the
+# Files written as root (before 2026-12-01, and by the backfill and the first
+# GeoIP download until 2026-12-11) change owner here, so the timers can replace
+# them. follow: false - never change the target of a symlink in there. Last task, so a first run leaves nothing for the
 # drift check. Owner only - recurse with mode would make every
 # file executable. The recursive pass only runs when find sees a file with
 # another owner (blog review C2, 2026-12-01): until then it walked the whole
@@ -156,4 +167,5 @@
     owner: "{{ visitor_stats_user }}"
     group: "{{ visitor_stats_user }}"
     recurse: true
+    follow: false
   when: visitor_stats_foreign.rc != 0 or visitor_stats_foreign.stdout | length > 0
