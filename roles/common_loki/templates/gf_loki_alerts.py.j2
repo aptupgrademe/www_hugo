@@ -109,6 +109,11 @@ rules = [
         ' [1h])))',
         100, "gt",
         "Ein Dienst (oder nginx) hat in der letzten Stunde über 100 Fehler-/Warnzeilen geschrieben – Explore: sum by (unit, job) (count_over_time({job=~\"journal|nginx_error\"} |~ \"(?i)error|warn|failed\" [1h])).",
+        # Only a flood that goes on: one start burst stays in the 1 h window
+        # for exactly an hour, so every nightly reboot raised this alert and
+        # its all-clear (2026-12-11). Price: a real flood is reported about
+        # 70 minutes later.
+        for_="70m",
     ),
     make_rule(
         "alert-log-pipeline",
