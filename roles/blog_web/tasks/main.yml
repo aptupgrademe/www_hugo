@@ -205,6 +205,10 @@
       proxy_set_header X-Real-IP $remote_addr;
       proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
       proxy_set_header X-Forwarded-Proto $scheme;
+      # Grafana accepts the password as HTTP basic auth on every API path. From
+      # outside only the login form works: it has the rate limit and the fail2ban
+      # jail (nginx-grafana-login), basic auth went past both (found 2026-12-11).
+      proxy_set_header Authorization "";
       proxy_set_header Upgrade $http_upgrade;
       proxy_set_header Connection $connection_upgrade;
       proxy_read_timeout 300s;
