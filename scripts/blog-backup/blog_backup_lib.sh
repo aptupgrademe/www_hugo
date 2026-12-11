@@ -47,13 +47,16 @@ exec 9>"/tmp/blog-backup-$NAME.lock"
 flock -n 9 || { log "läuft bereits – übersprungen"; exit 0; }
 
 log "=== Backup $NAME start ($TARGET) ==="
-# Erst ein vollständiger Lauf setzt den Stempel neu: Solange er fehlt, versioniert rdiff nichts.
-rm -f "$BASE/last-success"
 for i in $(seq 1 90); do
     $SSH "$TARGET" true 2>/dev/null && break
     [ "$i" -eq 90 ] && fail "$REMOTE_HOST per SSH nicht erreichbar"
     sleep 10
 done
+
+# Erst ein vollständiger Lauf setzt den Stempel neu: Solange er fehlt, wird nichts archiviert.
+# Erst hier und nicht schon vor der Schleife (bis 2026-12-11): Ist der Server nicht
+# erreichbar, bleibt die Kopie unverändert, und ihr Stempel stimmt weiter.
+rm -f "$BASE/last-success"
 
 # Seit 2026-12-01 (Sicherheitsreview M7): keine Geräte- und Spezialdateien
 # (vorher -D) und kein setuid/setgid-Bit auf dem Backup-Rechner (--chmod=ug-s).

@@ -37,6 +37,8 @@ KEEP_MONTHS=${KEEP_MONTHS:-12}
 KEEP_LOGS=30
 # Befehl auf dem Quellrechner ausführen (lokal, wenn SRC keinen Host hat).
 on_src() { if [ -n "$SRC_HOST" ]; then ssh -o BatchMode=yes -o ConnectTimeout=15 "$SRC_HOST" "$1"; else bash -c "$1"; fi; }
+# Zeitpunkt des letzten vollständigen Backups, leer während ein Backup läuft.
+stempel() { on_src "stat -c %Y '$SRC_PATH/$1/last-success' 2>/dev/null"; }
 
 umask 077
 mkdir -p "$DST" "$LOGDIR"
@@ -56,11 +58,16 @@ for inst in $INSTANCES; do
     on_src "flock -w 10800 /tmp/blog-backup-$inst.lock true && test -s '$SRC_PATH/$inst/last-success' && test -s '$SRC_PATH/$inst/site/current/index.html'" \
         || fail "Quelle $SRC/$inst nicht bereit (Backup läuft, fehlgeschlagen oder leer)"
 
+    vorher=$(stempel "$inst") && [ -n "$vorher" ] || fail "Stempel von $inst nicht lesbar"
     out="$DST/${inst}_$stamp.tar.gz"
     t0=$SECONDS
     # -1: die Bilder sind schon komprimiert; höhere Stufen kosten Zeit für wenig Gewinn.
     on_src "tar -C '$SRC_PATH' --numeric-owner -cf - '$inst' | gzip -1" > "$out.part" \
         || { rm -f "$out.part"; fail "tar/gzip für $inst"; }
+    # Der Stempel fehlt, sobald während des Packens ein Backup gestartet ist (oder scheiterte).
+    # War es dabei sogar schon fertig, ist er neuer als vorher. Beides: halb alte, halb neue Dateien.
+    [ "$(stempel "$inst")" = "$vorher" ] \
+        || { rm -f "$out.part"; fail "während des Packens lief ein Backup von $inst – Archiv verworfen"; }
     # Prüfen, bevor das Archiv seinen endgültigen Namen bekommt.
     n=$(tar -tzf "$out.part" | wc -l) && [ "$n" -gt 100 ] \
         || { rm -f "$out.part"; fail "Archiv $out.part unlesbar oder fast leer ($n Einträge)"; }

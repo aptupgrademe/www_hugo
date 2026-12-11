@@ -45,7 +45,8 @@ crontab -e
 After every success the blog host gets `/var/lib/blog-backup/last-success`.
 Monit (`common_monit`, check `blog_backup`) alerts when it is older than
 `monit_backup_max_days` (3). A backup that does not finish leaves no local
-`last-success`, and `blog_tar.sh` then refuses to archive that instance.
+`last-success`, and `blog_tar.sh` then refuses to archive that instance. A server that is
+not reachable at all leaves the copy and its stamp untouched (since 2026-12-11).
 A test machine without a real certificate sets `LETSENCRYPT=0` in its instance script.
 
 ### Split setup: pull host and versioning host
@@ -66,7 +67,8 @@ SSH_KEY=/root/.ssh/id_rsa
 `blog_tar.sh` first waits on the NAS for a running backup of each instance
 and refuses to run if an instance has no `last-success` or no start page (versioning an empty
 source would record everything as deleted). The archive is checked (readable, more than 100 entries,
-`site/current/index.html` present) before it gets its final name.
+`site/current/index.html` present) before it gets its final name; if a backup started while it was
+being packed, it is thrown away (since 2026-12-11).
 
 ### Why archives instead of rdiff-backup (2026-11-20)
 
