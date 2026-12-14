@@ -24,6 +24,7 @@
       - ['monitoring data and rules', "{{ (_v_data_presence.stdout_lines | default([]) | last | default('')) == 'RESULT 0' }}", "{{ _v_data_presence.stdout_lines | default([]) | select('match', 'FAIL') | join('; ') }}"]
       - ['site answers 200', "{{ _codes['/'] == '200' }}", "{{ _codes['/'] }}"]
       - ['unknown page 404', "{{ _codes['/no-such-page-at-all/'] == '404' }}", "{{ _codes['/no-such-page-at-all/'] }}"]
+      - ['404 page in the address language', "{{ (_v_404_de.stdout | default('') | trim) == '<html lang=de 404' }}", "{{ _v_404_de.stdout | default('?') | trim }}"]
       - ['no PHP executed', "{{ _codes['/index.php'] == '404' }}", "{{ _codes['/index.php'] }}"]
       - ['no WordPress login', "{{ _codes['/wp-login.php'] == '404' }}", "{{ _codes['/wp-login.php'] }}"]
       - ['hidden files blocked', "{{ _codes['/.git/config'] == '404' }}", "{{ _codes['/.git/config'] }}"]

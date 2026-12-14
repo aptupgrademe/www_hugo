@@ -25,6 +25,18 @@
   check_mode: false
   failed_when: false
 
+# The 404 page follows the language of the address (since 2026-12-14).
+- name: Verify | German 404 page for an unknown German address
+  ansible.builtin.shell: |
+    set -o pipefail
+    curl -sk --max-time 15 --resolve "{{ blog_web_tls_names[0] }}:443:127.0.0.1" -w "\n%{http_code}" \
+      "https://{{ blog_web_tls_names[0] }}/de/no-such-page-at-all/" 2>/dev/null \
+      | grep -oE '<html lang=[a-z]+|^[0-9]{3}$' | tr '\n' ' ' || echo 000
+  register: _v_404_de
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
 - name: Verify | Port 80 redirects to HTTPS
   ansible.builtin.shell: |
     curl -s --max-time 15 -H "Host: {{ blog_web_tls_names[0] }}" -o /dev/null -w "%{http_code} %{redirect_url}" http://127.0.0.1/ 2>/dev/null || echo 000

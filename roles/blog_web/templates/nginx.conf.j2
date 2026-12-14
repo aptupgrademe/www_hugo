@@ -94,6 +94,13 @@ http {
         ~*\.(webp|jpe?g|png|gif|svg|avif|ico|mp4)$      "public, max-age=2592000";
     }
 
+    # 404 page in the language of the request (Fable review 2026-12-14: only
+    # the English /404.html was ever served, the built /<lang>/404.html never).
+    map $uri $blog_404 {
+        default                                         /404.html;
+        ~^/(?<blog_404_lang>de|es|fr|it|nl|pl|pt)(/|$)  /$blog_404_lang/404.html;
+    }
+
 {% if fw_ssh_geo_countries | default([]) | length > 0 %}
     # /grafana only from the SSH country list (common_firewall, ssh-geo-update).
     geo $admin_allowed {
@@ -169,13 +176,13 @@ http {
         # B, a file link and a directory link inside the release gave 404,
         # without this line 200).
         disable_symlinks on from=$document_root;
-        error_page 404 /404.html;
+        error_page 404 $blog_404;
 
         # add_header is not inherited once a location has its own, so every
         # header sits in one file that each location includes.
         include /etc/nginx/blog-headers.conf;
 
-        location = /404.html {
+        location ~ ^/(?:(?:de|es|fr|it|nl|pl|pt)/)?404\.html$ {
             internal;
             include /etc/nginx/blog-headers.conf;
         }
