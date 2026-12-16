@@ -146,6 +146,27 @@ http {
     }
 
 {% if blog_web_redirect_names | length > 0 %}
+    # Port 80 of the alias names: first to https on the SAME name, only the
+    # 443 block below moves on to the main name. The HSTS preload rules demand
+    # this order (otherwise the browser never sees the alias name's HSTS
+    # header; hstspreload.org reports "redirects to www first", 2026-12-16).
+    # $host is safe here: server_name only matches the listed names.
+    server {
+        listen 80;
+        listen [::]:80;
+        server_name {{ blog_web_redirect_names | join(' ') }};
+        location ^~ /.well-known/acme-challenge/ {
+            root {{ blog_web_acme_webroot }};
+            default_type text/plain;
+        }
+        location / {
+            if ($request_method !~ ^(GET|HEAD)$) {
+                return 307 https://$host$request_uri;
+            }
+            return 301 https://$host$request_uri;
+        }
+    }
+
     server {
         listen 443 ssl;
         listen [::]:443 ssl;
