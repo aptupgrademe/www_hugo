@@ -136,6 +136,11 @@ http {
             default_type text/plain;
         }
         location / {
+            # GET/HEAD 301, other methods 307 (keeps method and body on the
+            # way to https; a 301 lets clients turn a POST into a GET).
+            if ($request_method !~ ^(GET|HEAD)$) {
+                return 307 https://{{ blog_web_tls_names[0] }}$request_uri;
+            }
             return 301 https://{{ blog_web_tls_names[0] }}$request_uri;
         }
     }
@@ -151,6 +156,9 @@ http {
         http2 on;
         server_name {{ blog_web_redirect_names | join(' ') }};
         add_header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload" always;
+        if ($request_method !~ ^(GET|HEAD)$) {
+            return 307 https://{{ blog_web_tls_names[0] }}$request_uri;
+        }
         return 301 https://{{ blog_web_tls_names[0] }}$request_uri;
     }
 
