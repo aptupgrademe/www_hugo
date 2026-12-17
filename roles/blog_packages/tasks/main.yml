@@ -244,3 +244,55 @@
     masked: true
     state: stopped
   failed_when: false
+
+# fwupd-refresh ran every hour on this VM (log check 2026-12-17: ~1100 journal
+# lines and 163 UDisks2 errors a week). A VM has no firmware fwupd could update.
+- name: Packages | Mask fwupd-refresh (no firmware to update on a VM)
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    masked: true
+    state: stopped
+  loop: [fwupd-refresh.timer, fwupd-refresh.service]
+  failed_when: false
+
+# The provider's DHCP lease is 600 s: every renewal started the NetworkManager
+# dispatcher and logged lease details at info - ~16,000 journal lines a week
+# (log check 2026-12-17). Warnings and errors still get through.
+- name: Packages | NetworkManager - DHCP and dispatcher only from warning up
+  ansible.builtin.copy:
+    dest: /etc/NetworkManager/conf.d/50-quiet-dhcp.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Managed by Ansible (blog_packages) - do not edit by hand.
+      [logging]
+      domains=DHCP:WARN,DHCP4:WARN,DHCP6:WARN,DISPATCH:WARN
+  register: nm_quiet
+
+- name: Packages | Drop-in directory for the NetworkManager dispatcher
+  ansible.builtin.file:
+    path: /etc/systemd/system/NetworkManager-dispatcher.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Packages | NetworkManager dispatcher unit - notice and up only
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/NetworkManager-dispatcher.service.d/quiet.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Managed by Ansible (blog_packages) - do not edit by hand.
+      [Service]
+      LogLevelMax=notice
+  register: nm_disp_quiet
+
+- name: Packages | Apply the NetworkManager logging change (reload, no reconnect)
+  ansible.builtin.systemd:
+    name: NetworkManager
+    state: reloaded
+    daemon_reload: true
+  when: nm_quiet is changed or nm_disp_quiet is changed

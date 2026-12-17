@@ -78,6 +78,14 @@
     group: root
     mode: "0750"
 
+# Linger for root (log check 2026-12-17): without it every root cron run
+# started and stopped the whole user@0.service manager - about 45,000 of
+# 118,000 journal lines a week. With linger the manager stays up.
+- name: auditd | Keep root's systemd user manager running (linger)
+  ansible.builtin.command: loginctl enable-linger root
+  args:
+    creates: /var/lib/systemd/linger/root
+
 - name: auditd | Schedule the audit-event notifier (every 10 minutes)
   ansible.builtin.cron:
     name: "auditd critical-key notifier"
