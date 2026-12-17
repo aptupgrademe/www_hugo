@@ -247,13 +247,42 @@
 
 # fwupd-refresh ran every hour on this VM (log check 2026-12-17: ~1100 journal
 # lines and 163 UDisks2 errors a week). A VM has no firmware fwupd could update.
-- name: Packages | Mask fwupd-refresh (no firmware to update on a VM)
+# Stop first, mask second (fixed 2026-12-17): one call with masked + stopped
+# masked the timer while it still ran; masking its service then left it
+# "failed (Result: resources)", "Unit to trigger vanished", and monit's
+# failed_units check stayed red - which hides every further failed unit.
+- name: Packages | Stop and disable fwupd-refresh (no firmware to update on a VM)
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: stopped
+    enabled: false
+  loop: [fwupd-refresh.timer, fwupd-refresh.service]
+  failed_when: false
+
+- name: Packages | Mask fwupd-refresh
   ansible.builtin.systemd:
     name: "{{ item }}"
     masked: true
-    state: stopped
   loop: [fwupd-refresh.timer, fwupd-refresh.service]
   failed_when: false
+
+# A unit left "failed" by the old order stays so until reset-failed or a reboot.
+- name: Packages | Is fwupd-refresh in a failed state?
+  ansible.builtin.command: systemctl is-failed {{ item }}  # noqa: command-instead-of-module (the module has no is-failed)
+  loop: [fwupd-refresh.timer, fwupd-refresh.service]
+  register: fwupd_failed
+  changed_when: false
+  failed_when: false
+
+# Per unit: reset-failed on a masked unit that is not loaded fails, so only
+# the units that really are failed (first run 2026-12-17).
+- name: Packages | Clear the failed state of fwupd-refresh
+  ansible.builtin.command: systemctl reset-failed {{ item.item }}
+  loop: "{{ fwupd_failed.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  changed_when: true
+  when: item.stdout == 'failed'
 
 # The provider's DHCP lease is 600 s: every renewal started the NetworkManager
 # dispatcher and logged lease details at info - ~16,000 journal lines a week
