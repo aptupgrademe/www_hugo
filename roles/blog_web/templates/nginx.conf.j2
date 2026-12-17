@@ -236,6 +236,19 @@ http {
             return 404;
         }
 
+        # Tag pages that no longer exist answer 410 Gone (log check 2026-12-17).
+        # The tags went from 1093 to 104 per language on 2026-12-15, with no
+        # old-to-new mapping; crawlers then hit ~590 dead /tag/ URLs a day, and
+        # each 404 counted in the nginx-scanner jail (failregex 40[34]; a real
+        # bingbot had been banned once). 410 tells search engines to drop the
+        # URL for good and is not counted by fail2ban. Same 404 page as body.
+        location ~ ^/(?:(?:de|es|fr|it|nl|pl|pt)/)?tag/ {
+            error_page 410 $blog_404;
+            try_files $uri $uri/ =410;
+            add_header Cache-Control $blog_cache always;
+            include /etc/nginx/blog-headers.conf;
+        }
+
         location / {
             try_files $uri $uri/ =404;
             add_header Cache-Control $blog_cache always;
