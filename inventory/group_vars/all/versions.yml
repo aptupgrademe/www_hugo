@@ -10,7 +10,7 @@
 # =============================================================================
 
 # --- Build tools, used on the machine that builds the site ---------------------
-hugo_version:                "0.170.1"   # github.com/gohugoio/hugo/releases
+hugo_version:                "0.172.3"   # github.com/gohugoio/hugo/releases
 pagefind_version:            "1.6.0"     # github.com/Pagefind/pagefind/releases
 
 # --- Host binaries ---------------------------------------------------------------
