@@ -13,6 +13,11 @@
 #            (the distro GeoLite2 package is frozen at 2019-12)
 #
 # Read the trend:  visitor-stats --trend /var/lib/visitor-stats/daily.jsonl
+# Read the pages:  visitor-stats --pages /var/lib/visitor-stats/daily.jsonl
+#                  [--since YYYY-MM-DD] [--by-lang] [--top N]
+#                  most-read pages and the pages search engines send readers
+#                  to, per language (counts per path since 2026-12-17)
+# Tests:           python3 scripts/analytics/test_visitor_stats.py
 # =============================================================================
 #
 # How it works: install the script and two systemd timers (daily counts,
@@ -113,6 +118,9 @@
 # trend does not start empty. --no-rdns as in the daily service: visitor
 # addresses never go to a DNS server. Days already in the file are only replaced,
 # never duplicated; days the logs no longer cover just fail quietly.
+# To fill in a field the script learned later (the per-page counts of
+# 2026-12-17) for the days still in the logs: delete the marker on the host
+# (rm {{ visitor_stats_dir }}.backfilled) and run this role again.
 # As the service user with the rights of the daily unit (since 2026-12-11, not
 # as root - see the GeoIP download above). Its marker is a root-owned file
 # outside the data directory.
@@ -128,7 +136,7 @@
     /usr/local/sbin/visitor-stats --date {{ '%Y-%m-%d' | strftime(ansible_facts['date_time']['epoch'] | int - item * 86400) }}
     --no-rdns --record {{ visitor_stats_dir }}/daily.jsonl
     {% for net in visitor_stats_exclude %} --exclude {{ net }}{% endfor %}
-  loop: [1, 2, 3, 4, 5]
+  loop: "{{ range(1, visitor_stats_backfill_days | int + 1) | list }}"
   args:
     creates: "{{ visitor_stats_dir }}.backfilled"
   register: visitor_stats_backfill

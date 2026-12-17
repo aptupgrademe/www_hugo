@@ -15,11 +15,26 @@ Daily trend (what the blog_visitor_stats role runs from a systemd timer):
     visitor-stats --no-rdns --date 2026-10-03 --record /var/lib/visitor-stats/daily.jsonl
     visitor-stats --trend /var/lib/visitor-stats/daily.jsonl
 
+    visitor-stats --pages /var/lib/visitor-stats/daily.jsonl --since 2026-12-01
+    visitor-stats --pages /var/lib/visitor-stats/daily.jsonl --by-lang --top 15
+
     --record appends ONE line of aggregated numbers per day (visitors, page
-    views, countries, search-engine arrivals) - no IP, not even masked. That
-    file is what makes trends beyond two weeks possible at all, given that
-    the raw logs only cover 14 days (see "Known limits" below). Re-recording
-    a day replaces its line.
+    views, countries, search-engine arrivals, visitors per page) - no IP, not
+    even masked. That file is what makes trends beyond two weeks possible at
+    all, given that the raw logs only cover 14 days (see "Known limits"
+    below). Re-recording a day replaces its line, so a backfill can be run
+    again at any time.
+
+    Per page, two counts are kept (since 2026-12-17), each capped to the
+    PAGE_CAP most frequent paths of the day:
+      top_pages       distinct regular visitors per page
+      search_landing  the page a visitor arrived on from a search engine,
+                      once per visitor and day (their first such arrival)
+    Only the path of a page the site really served (status 200/304) is
+    stored: no query string, no referrer beyond the engine's name, no user
+    agent. These are public URLs, so a count of 1 says only that somebody
+    read a page that day. Lines written before that date lack both keys;
+    --trend and --pages accept them.
 
 Usage (from a workstation, one shot; the role installs this file as
 /usr/local/sbin/visitor-stats, <port> is the host's SSH port):
@@ -71,6 +86,7 @@ import os
 import re
 import socket
 import subprocess
+import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 
 # "*.log*", not "*.log": logrotate renames rotated files (and gzips older ones).
@@ -148,6 +164,87 @@ ENGINE_NAMES = {"google": "Google", "bing": "Bing", "duckduckgo": "DuckDuckGo",
                 "perplexity": "Perplexity", "chatgpt": "ChatGPT", "metager": "MetaGer"}
 
 
+# Languages with a URL prefix (/de/...); English lives at the root.
+LANGS = ("de", "fr", "es", "it", "pt", "nl", "pl")
+LANG_RE = re.compile(r'^/(%s)/' % "|".join(LANGS))
+DEFAULT_LANG = "en"
+
+# Paths kept per day in top_pages / search_landing. Keeps a line small and
+# drops the long tail of pages read once.
+PAGE_CAP = 50
+# Longest path stored; real permalinks are far shorter.
+PAGE_MAX_LEN = 200
+# A last path segment with a file extension is a file (feed, PDF, JSON
+# index...), not a page - except the HTML file itself.
+FILE_EXT = re.compile(r'\.[A-Za-z0-9]{1,10}$')
+
+
+def page_path(raw):
+    """Normalised path of an HTML page, or None when `raw` is not a site page.
+
+    /de/2026/01/02/Post?utm=x#top -> /de/2026/01/02/Post/ : query and fragment
+    go, percent-escapes are decoded (so /caf%C3%A9/ and /café/ are one page),
+    index.html and a missing trailing slash are folded into the directory URL.
+    The log line is written by the visitor, so anything odd is refused rather
+    than stored: control characters, quotes, "..", over-long paths.
+    """
+    path = raw.split("?", 1)[0].split("#", 1)[0]
+    try:
+        path = urllib.parse.unquote(path, errors="strict")
+    except UnicodeDecodeError:
+        return None
+    if not path.startswith("/") or len(path) > PAGE_MAX_LEN:
+        return None
+    if not path.isprintable() or any(c in path for c in '"\\<> '):
+        return None
+    path = re.sub(r'/{2,}', "/", path)
+    segments = path.split("/")
+    if ".." in segments or "." in segments:
+        return None
+    last = segments[-1]
+    if last in ("index.html", "index.htm"):
+        path = path[:-len(last)]
+    elif last == "404.html":
+        return None
+    elif last and FILE_EXT.search(last):
+        if not last.endswith(".html"):
+            return None
+    elif last:
+        path += "/"
+    return path
+
+
+def lang_of(path):
+    m = LANG_RE.match(path)
+    return m.group(1) if m else DEFAULT_LANG
+
+
+def capped(counter, cap=PAGE_CAP):
+    """The `cap` highest counts as a dict; ties in path order, so a re-run is stable."""
+    return dict(sorted(counter.items(), key=lambda kv: (-kv[1], kv[0]))[:cap])
+
+
+def page_stats(page_hits, human_ips):
+    """Per-page counts for one day from (ip, path, engine) tuples in time order.
+
+    Only addresses classified as regular visitors count, and each visitor
+    (masked address) once per page; the search landing page is the first page
+    of the day they reached with a search-engine referrer. Returns two plain
+    {path: count} dicts - the addresses stay in here.
+    """
+    readers = collections.defaultdict(set)
+    landed = {}
+    for ip, path, engine in page_hits:
+        if ip not in human_ips:
+            continue
+        who = mask(ip)
+        readers[path].add(who)
+        if engine:
+            landed.setdefault(who, path)
+    top_pages = collections.Counter({p: len(v) for p, v in readers.items()})
+    return capped(top_pages), capped(collections.Counter(landed.values()))
+
+
 def parse_args():
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -166,6 +263,13 @@ def parse_args():
                         "(needs --date; prints nothing else)")
     p.add_argument("--trend", metavar="FILE",
                    help="print a per-week trend from a --record file and exit")
+    p.add_argument("--pages", metavar="FILE",
+                   help="print the most-read pages and the search landing pages "
+                        "from a --record file and exit (rows: --top)")
+    p.add_argument("--since", metavar="YYYY-MM-DD",
+                   help="with --pages: only days from this date on")
+    p.add_argument("--by-lang", action="store_true",
+                   help="with --pages: one table per language instead of one overall")
     # Your own connection dwarfs everything else in the log - editing a post
     # touches more pages in an evening than a month of real readers. Pass your
     # home prefix here (repeatable) to keep it out of the numbers.
@@ -220,8 +324,8 @@ def geo(mmdb, ip, *field):
     return None
 
 
-def trend(path):
-    """Weekly table from the --record file: is the blog read more, and found via search?"""
+def load_days(path):
+    """{date: record} from a --record file."""
     days = {}
     with open(path) as fh:
         for line in fh:
@@ -230,6 +334,12 @@ def trend(path):
                 days[rec["date"]] = rec          # last line for a date wins
     if not days:
         raise SystemExit(f"No records in {path}")
+    return days
+
+
+def trend(path):
+    """Weekly table from the --record file: is the blog read more, and found via search?"""
+    days = load_days(path)
     weeks = collections.OrderedDict()
     for d in sorted(days):
         y, w, _ = datetime.date.fromisoformat(d).isocalendar()
@@ -250,7 +360,82 @@ def trend(path):
     print("\nVisitors are summed per day: someone reading on three days counts three times.")
 
 
-def record(path, day, rows, visitors, machines, search_hits, keep):
+def pages_report(path, since=None, by_lang=False, top=20):
+    """Which pages are read, and which ones do search engines send readers to?"""
+    days = load_days(path)
+    if since:
+        start = datetime.date.fromisoformat(since).isoformat()
+        days = {d: r for d, r in days.items() if d >= start}
+        if not days:
+            raise SystemExit(f"No records since {since} in {path}")
+    # Lines from before 2026-12-17 have no per-page counts.
+    with_pages = [d for d in sorted(days) if "top_pages" in days[d]]
+    read, landing = collections.Counter(), collections.Counter()
+    for d in with_pages:
+        read.update(days[d].get("top_pages") or {})
+        landing.update(days[d].get("search_landing") or {})
+
+    bar = "=" * 78
+    print(bar)
+    print("Pages read and search landing pages")
+    print(f"Period   : {min(days)} - {max(days)}  ({len(days)} recorded days)")
+    print(f"Page data: {len(with_pages)} of {len(days)} days"
+          + (f", from {with_pages[0]}" if with_pages else ""))
+    print(bar)
+    if not with_pages:
+        print("\nNo per-page counts in this period yet - they are recorded from "
+              "2026-12-17 on.\nRe-record the days still in the logs to fill them in.")
+        return
+
+    def table(title, counter, lang=None):
+        rows = [(p, n) for p, n in counter.items() if lang is None or lang_of(p) == lang]
+        rows.sort(key=lambda kv: (-kv[1], kv[0]))
+        print(f"\n{title}")
+        print("-" * 78)
+        if not rows:
+            print("  none in this period")
+            return
+        print(f"{'Visits':>6}  {'Lang':<4} Page")
+        for p, n in rows[:top]:
+            print(f"{n:>6}  {lang_of(p):<4} {p}")
+        if len(rows) > top:
+            print(f"        ... {len(rows) - top} more page(s), "
+                  f"{sum(n for _, n in rows[top:])} visit(s)")
+
+    per_lang_read, per_lang_land = collections.Counter(), collections.Counter()
+    for p, n in read.items():
+        per_lang_read[lang_of(p)] += n
+    for p, n in landing.items():
+        per_lang_land[lang_of(p)] += n
+    langs = sorted(set(per_lang_read) | set(per_lang_land),
+                   key=lambda l: (-per_lang_read[l], l))
+
+    if by_lang:
+        for l in langs:
+            table(f"SEARCH LANDING PAGES [{l}]", landing, l)
+            table(f"MOST-READ PAGES [{l}]", read, l)
+    else:
+        table("SEARCH LANDING PAGES (where search engines send readers)", landing)
+        table("MOST-READ PAGES", read)
+
+    print("\nPER LANGUAGE")
+    print("-" * 78)
+    print(f"{'Lang':<5} {'Page visits':>11} {'Share':>7} {'Pages':>6} {'From search':>12} {'Share':>7}")
+    total_read = sum(per_lang_read.values()) or 1
+    total_land = sum(per_lang_land.values()) or 1
+    for l in langs:
+        n_pages = sum(1 for p in read if lang_of(p) == l)
+        print(f"{l:<5} {per_lang_read[l]:>11} {per_lang_read[l] / total_read * 100:>6.1f}% "
+              f"{n_pages:>6} {per_lang_land[l]:>12} {per_lang_land[l] / total_land * 100:>6.1f}%")
+    print(f"{'all':<5} {sum(per_lang_read.values()):>11} {100.0:>6.1f}% {len(read):>6} "
+          f"{sum(per_lang_land.values()):>12} {100.0:>6.1f}%")
+    print(f"\nA visit = one visitor reading a page on one day (summed over days, like --trend)."
+          f"\nOnly the {PAGE_CAP} most-read pages of each day are kept, so the long tail is missing."
+          "\nFrom search = the first page of the day a visitor reached from a search engine.")
+
+
+def record(path, day, rows, visitors, machines, search_hits, keep,
+           top_pages=None, search_landing=None):
     """Replace the line for `day` in `path` with this day's aggregates (no IPs)."""
     hits = [(ip, e) for d, ip, e in search_hits if mask(ip) in keep]
     rec = {
@@ -262,6 +447,8 @@ def record(path, day, rows, visitors, machines, search_hits, keep):
         "search_visitors": len({mask(ip) for ip, _ in hits}),
         "search_by_engine": dict(collections.Counter(ENGINE_NAMES.get(e, e) for _, e in hits)),
         "filtered_machines": len(machines),
+        "top_pages": top_pages or {},
+        "search_landing": search_landing or {},
     }
     lines = []
     if os.path.exists(path):
@@ -279,6 +466,9 @@ def main():
     args = parse_args()
     if args.trend:
         trend(args.trend)
+        return
+    if args.pages:
+        pages_report(args.pages, args.since, args.by_lang, args.top)
         return
     if args.record and not args.date:
         raise SystemExit("--record needs --date")
@@ -318,6 +508,9 @@ def main():
     pages_of = collections.defaultdict(list)
     first_of, ua_of = {}, {}
     search_hits = []  # (day, ip, engine) - page views that arrived from a search engine
+    # (ip, normalised path, engine or None) per page the site really served
+    # (200/304 only: a redirect or an error is not a page somebody read).
+    page_hits = []
 
     for ts, ip, method, path, status, ua, ref in rows:
         if is_internal(ip) or is_excluded(ip) or method != "GET":
@@ -337,6 +530,9 @@ def main():
             se = SEARCH_REF.search(ref)
             if se:
                 search_hits.append((ts.date(), ip, se.group(1).lower()))
+            page = page_path(path) if status in (200, 304) else None
+            if page:
+                page_hits.append((ip, page, se.group(1).lower() if se else None))
 
     browsers = [ip for ip in html if assets[ip] >= args.min_assets]
 
@@ -351,6 +547,7 @@ def main():
             ptrs = dict(zip(browsers, pool.map(rdns, browsers)))
 
     visitors, machines = [], []
+    human_ips = set()   # full addresses of regular visitors - never stored or printed
     for ip in browsers:
         rec = {
             "masked": mask(ip),
@@ -370,6 +567,7 @@ def main():
             machines.append(rec)
         else:
             visitors.append(rec)
+            human_ips.add(ip)
 
     # Collapse duplicates created by masking (several hosts in one /24).
     dedup = {}
@@ -380,8 +578,9 @@ def main():
     visitors = list(dedup.values())
 
     if args.record:
+        top_pages, search_landing = page_stats(page_hits, human_ips)
         record(args.record, day, rows, visitors, machines, search_hits,
-               {v["masked"] for v in visitors})
+               {v["masked"] for v in visitors}, top_pages, search_landing)
         return
 
     total = len(visitors) or 1
