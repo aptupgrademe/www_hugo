@@ -216,4 +216,4 @@ everything else (also a new AlmaLinux minor release) comes with `--tags blog_pac
 ## License
 
 MIT License, see [LICENSE](LICENSE). You are free to use, modify and distribute this code.
-Please retain the copyright notice and attribution to the original author.
+Attribution is welcome but not required - MIT only asks that the short license notice travels with copies.
