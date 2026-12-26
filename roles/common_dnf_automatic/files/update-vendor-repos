@@ -2,7 +2,10 @@
 # Managed by Ansible (common_dnf_automatic) - do not edit manually.
 #
 # Apply every update from the vendor repositories named in $1 (comma-separated
-# repo ids, e.g. "nginx-mainline,grafana").
+# repo ids, e.g. "nginx-mainline,grafana"). $3 (optional, comma-separated)
+# names packages to leave alone: ones pinned in versions.yml that live in
+# the same repository (loki, alloy). Without it the nightly upgrade overrode
+# the pin - alloy 1.23.0 arrived on 2026-12-24 and crashed on EL10.
 #
 # Why: dnf-automatic runs with upgrade_type = security and installs only
 # packages that a repository marks as security fixes in its updateinfo
@@ -19,13 +22,14 @@
 set -u
 REPOS="${1:?usage: update-vendor-repos <repo-id,...> [mail-to]}"
 MAIL_TO="${2:-root}"
+EXCLUDE="${3:-}"
 # night-mail (common_msmtp) spools the mail for the night report (2026-12-03)
 MAILER=/usr/local/sbin/night-mail; [ -x "$MAILER" ] || MAILER=/usr/bin/mail
 
 list() { rpm -qa --qf '%{NAME} %{VERSION}-%{RELEASE}\n' | sort; }
 before=$(list)
 out=$(/usr/bin/dnf -y -q --disablerepo='*' --enablerepo="$REPOS" \
-      --setopt=install_weak_deps=False upgrade 2>&1)
+      --setopt=install_weak_deps=False ${EXCLUDE:+--exclude="$EXCLUDE"} upgrade 2>&1)
 rc=$?
 after=$(list)
 changes=$(diff <(echo "$before") <(echo "$after") | grep '^>' | sed 's/^> /  /')

@@ -24,6 +24,13 @@ dnf_automatic_vendor_repos:
   - nginx-mainline
   - grafana
 
+# loki and alloy come from the grafana repository too, but common_loki pins
+# them (versions.yml): the nightly job leaves them alone, a raised pin in
+# versions.yml updates them.
+dnf_automatic_vendor_exclude:
+  - loki
+  - alloy
+
 # Where the roles download and unpack release archives on the host (Prometheus,
 # the exporters, the Grafana dashboards). Mode 0700 root: until 2026-12-02
 # this was /tmp, with fixed names and the archive's foreign owner

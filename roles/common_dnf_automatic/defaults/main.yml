@@ -12,3 +12,7 @@ dnf_automatic_reboot_mail: "{{ email }}"
 # vendor repositories without security metadata, which upgrade_type = security
 # never touches. Empty = no job.
 dnf_automatic_vendor_repos: []
+
+# Packages in those repositories that the nightly job must not upgrade,
+# because a role installs them at a pinned version (versions.yml).
+dnf_automatic_vendor_exclude: []

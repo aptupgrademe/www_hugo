@@ -163,7 +163,7 @@
     hour: "2"
     minute: "15"
     job: >-
-      /usr/local/sbin/update-vendor-repos {{ dnf_automatic_vendor_repos | join(',') }} {{ dnf_automatic_reboot_mail }}
+      /usr/local/sbin/update-vendor-repos {{ dnf_automatic_vendor_repos | join(',') }} {{ dnf_automatic_reboot_mail }}{{ (' ' ~ (dnf_automatic_vendor_exclude | join(','))) if dnf_automatic_vendor_exclude | length > 0 else '' }}
       && /usr/local/sbin/heartbeat-mark vendor_repos 108000
     user: root
     state: "{{ 'present' if dnf_automatic_vendor_repos | length > 0 else 'absent' }}"
