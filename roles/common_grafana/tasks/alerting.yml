@@ -88,6 +88,38 @@
   when: >-
     (_gf_contacts.json | default([]) | selectattr('name', 'equalto', 'email-admin') | list | length) == 0
   no_log: true
+# The task above only fires when the contact point is missing, so a changed
+# "email" host var never reached a Grafana that already had one: the address
+# was switched in the vault on 2026-12-26 and Grafana kept mailing the old one
+# until this PUT was added. The uid comes from the fact below, which keeps the
+# entry as a dict (a folded scalar in vars: would hand over a string and the
+# condition would never match); Grafana rejects a PUT whose body leaves it out.
+- name: Grafana | Remember the email contact point that is already there
+  ansible.builtin.set_fact:
+    _gf_mail_cp: "{{ (_gf_contacts.json | default([]) | selectattr('name', 'equalto', 'email-admin') | list | first) | default({}, true) }}"
+  check_mode: false   # a plain fact, so the PUT below can also decide in --check
+
+- name: Grafana | Update email contact point when the address changed
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:3000/api/v1/provisioning/contact-points/{{ _gf_mail_cp.uid }}"
+    method: PUT
+    user: "{{ grafana_basic_auth_user }}"
+    password: "{{ grafana_admin_pass }}"
+    force_basic_auth: true
+    body_format: json
+    body:
+      uid: "{{ _gf_mail_cp.uid }}"
+      name: "email-admin"
+      type: "email"
+      settings:
+        addresses: "{{ email }}"
+        singleEmail: true
+      disableResolveMessage: false
+    status_code: [200, 202]
+  when:
+    - _gf_mail_cp.uid is defined
+    - (_gf_mail_cp.settings.addresses | default('')) != email
+  no_log: true
 
 # PUT replaces the whole policy tree on every run: alerts are grouped per
 # alert name + instance, the first mail goes out after 30 s, repeats at most
