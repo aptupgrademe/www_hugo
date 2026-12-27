@@ -43,3 +43,9 @@ docs/intern/
 
 # Inventory of the test VM (address in its host_vars)
 inventory/test-only.yml
+
+# PGP key for the blog imprint (rotated 2026-12-27, Ed25519, raphael@apt-upgrade.me).
+# Only publickey.asc is tracked and published at /publickey.asc.
+# The private half and the revocation certificate must NEVER reach GitHub.
+roles/blog_pgp/files/privatekey.asc
+roles/blog_pgp/files/*.rev
