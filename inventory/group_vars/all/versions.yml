@@ -23,6 +23,13 @@ node_exporter_sha256:        "5c00c5234f1ee45900b25539a5a0ab82146a098c15c16a4ec3
 prometheus_version:          "3.17.0"    # github.com/prometheus/prometheus/releases
 prometheus_sha256:           "9a73a05033c76ccec9dba2285eabdd897d347186908fa79417356f915fdb9427"
 loki_version:                "3.7.11"    # rpm.grafana.com (common_loki)
+# 1.22.1 und nicht hoeher: 1.23.0 stuerzt auf diesem Host beim Lesen des
+# Journals ab (SIGSEGV in loki.source.journal -> sdjournal._Cfunc_j_enumerate_data,
+# "signal arrived during cgo execution", gemessen 2026-12-30). Auf den
+# EL9-Hosts laeuft 1.23.0 seit dem 27.12. stabil - der Unterschied ist
+# vermutlich libsystemd unter EL10. Vor dem naechsten Anheben: auf einem
+# Testhost starten und 'systemctl is-active alloy' pruefen, nicht nur
+# installieren.
 alloy_version:               "1.22.1"    # rpm.grafana.com (common_loki)
 nginx_exporter_version:      "1.5.3"     # github.com/nginx/nginx-prometheus-exporter/releases
 nginx_exporter_sha256:       "3a0dd1ea6db57cd360544d0aed38df4adabcfeb31e931dc481d535c66f92641d"
