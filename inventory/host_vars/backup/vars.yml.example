@@ -1,0 +1,69 @@
+---
+# Backup host - example. The real file names hosts and databases and is
+# gitignored, like every other host_vars file here.
+
+ansible_user: root
+ansible_port: 10022
+ansible_host: "{{ server_ipv4 }}"
+
+# --- Network ---------------------------------------------------------------
+server_ipv4: "CHANGE_ME"          # the fixed address of the vserver
+server_ipv6: "CHANGE_ME"          # or "" if none
+
+# --- Identity and mail ------------------------------------------------------
+# Every alert mail's subject is built from the hostname, so set it.
+bkp_hostname: "backup.example.de"
+
+mail_from_address: "server"
+mail_domain: "example.de"
+mail_smtphost: "smtp.example.de"
+mail_smtpport: 465
+mail_smtpauth: "LOGIN"
+# email, mail_smtpname and mail_smtppassword belong in vault.yml - see
+# host_vars/test/vault.yml.example for the keys (Grafana's are not needed here
+# as long as the monitoring stack stays out of bkp.yml).
+
+# --- SSH ---------------------------------------------------------------
+# Same country filter as the three servers. The home address is not fixed, so
+# the filter stays on the country; an emergency way in is the provider console.
+fw_ssh_geo_countries: [DE]
+fw_ssh_geo_extra: []
+
+# This host only ever receives SSH. It must NOT run a backup gate itself -
+# nobody pulls from here (see notes/sicherungsserver.md, "second copy").
+ssh_backup_gate_enabled: false
+
+# Exclusive list of root keys. Must contain the key you connect with.
+ssh_root_authorized_keys:
+  - "ssh-ed25519 AAAA... admin@workstation"
+
+# --- What to pull ---------------------------------------------------------
+bkp_root: /srv/backup
+
+bkp_nextcloud_instances:
+  - name: inst1
+    remote_host: "nextcloud.example.de"
+    remote_port: 10022
+    db_name: "inst1_nextcloud"
+    remote_www: /srv/nextcloud-www
+    remote_data: /data
+    remote_stamp: true            # this instance watches the timestamp with Monit
+    hour: "01:04"
+  - name: inst2
+    remote_host: "nextcloud.example.org"
+    remote_port: 10022
+    db_name: "inst2_nextcloud"
+    hour: "01:32"
+
+bkp_blog_instances:
+  - name: blog
+    remote_host: "www.example.me"
+    remote_port: 10022
+    hour: "02:32"
+
+# --- End-to-end checks ------------------------------------------------------
+bkp_e2e_enabled: true
+bkp_e2e_sink: mail                # "zabbix" only while a trapper is reachable
+bkp_e2e_targets:
+  - { name: inst1, kind: nextcloud, url: "https://nextcloud.example.de/", user: "e2e", password_file: "/etc/bkp-e2e/inst1.pass" }
+  - { name: blog,  kind: site,      url: "https://www.example.me/" }

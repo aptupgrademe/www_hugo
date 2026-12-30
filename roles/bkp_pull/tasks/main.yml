@@ -1,0 +1,202 @@
+---
+# -----------------------------------------------------------------------------
+# Pull backups: the host fetches the Nextcloud instances and the blog over SSH.
+#
+# Ported from the previous backup machine (in service since 2026-12). The
+# shell libraries are taken over unchanged - they are proven;
+# only the per-instance wrappers and the units are generated from the
+# inventory, so a new instance is one list entry instead of a new script.
+#
+# The direction matters: this host PULLS. The servers keep no write access
+# here, so a compromised server cannot reach into the backups. On the far side
+# the key is restricted by the backup gate (common_ssh).
+# -----------------------------------------------------------------------------
+
+- name: Pull | sanity check - instances must carry the fields the scripts need
+  ansible.builtin.assert:
+    that:
+      - item.name is defined
+      - item.remote_host is defined
+      - item.db_name is defined
+    fail_msg: "bkp_nextcloud_instances needs name, remote_host and db_name per entry"
+  loop: "{{ bkp_nextcloud_instances }}"
+  loop_control: { label: "{{ item.name | default('?') }}" }
+
+- name: Pull | directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    # 0700: the dumps hold credentials and every user's password hash.
+    mode: "0700"
+  loop:
+    - "{{ bkp_bin_dir }}"
+    - "{{ bkp_log_dir }}"
+    - "{{ bkp_root }}"
+    - "{{ bkp_root }}/nextcloud"
+    - "{{ bkp_root }}/nextcloud-rdiff"
+    - "{{ bkp_root }}/blog-data"
+    - "{{ bkp_root }}/blog-archive"
+    - "{{ bkp_root }}/system"
+
+- name: Pull | the proven shell libraries, unchanged
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ bkp_bin_dir }}/{{ item }}"
+    owner: root
+    group: root
+    mode: "0700"
+  loop:
+    - nc_backup_lib.sh
+    - blog_backup_lib.sh
+    - nc_rdiff.sh
+    - blog_tar.sh
+
+- name: Pull | host-specific scripts
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ bkp_bin_dir }}/{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "0700"
+  loop:
+    - { src: system_rdiff.sh.j2,     dest: system_rdiff.sh }
+    - { src: backup-failed-mail.j2,  dest: backup-failed-mail }
+  loop_control: { label: "{{ item.dest }}" }
+
+# --- SSH key of this host ------------------------------------------------
+# Generated once and never replaced by the role. The public key has to be
+# carried to the servers by hand (ssh_root_authorized_keys there), which is
+# deliberate: an automatic roll-out would need write access on the servers.
+# ssh-keygen with "creates", not community.crypto.openssh_keypair: that would
+# add a third collection to requirements.yml for a single module, and the key
+# must never be replaced anyway.
+- name: Pull | own SSH key for the pulls
+  ansible.builtin.command:
+    cmd: >-
+      ssh-keygen -t ed25519 -N '' -C "pull backup {{ inventory_hostname_short }}"
+      -f {{ bkp_ssh_key }}
+    creates: "{{ bkp_ssh_key }}"
+
+- name: Pull | read the public key
+  ansible.builtin.slurp:
+    src: "{{ bkp_ssh_key }}.pub"
+  register: bkp_pubkey
+  failed_when: false        # does not exist yet during the first --check run
+
+- name: Pull | show the public key that has to be allowed on the servers
+  ansible.builtin.debug:
+    msg: >-
+      Add this line to ssh_root_authorized_keys of every server that is backed
+      up, with the backup gate forced command in front of it:
+      {{ bkp_pubkey.content | b64decode | trim }}
+  when: bkp_pubkey.content is defined
+
+# --- per-instance wrappers -------------------------------------------------
+- name: Pull | wrapper per Nextcloud instance
+  ansible.builtin.template:
+    src: nextcloud_backup.sh.j2
+    dest: "{{ bkp_bin_dir }}/{{ item.name }}_backup.sh"
+    owner: root
+    group: root
+    mode: "0700"
+  loop: "{{ bkp_nextcloud_instances }}"
+  loop_control: { label: "{{ item.name }}" }
+
+- name: Pull | wrapper per site
+  ansible.builtin.template:
+    src: blog_backup.sh.j2
+    dest: "{{ bkp_bin_dir }}/{{ item.name }}_backup.sh"
+    owner: root
+    group: root
+    mode: "0700"
+  loop: "{{ bkp_blog_instances }}"
+  loop_control: { label: "{{ item.name }}" }
+
+# --- units ------------------------------------------------------------------
+- name: Pull | failure mail unit
+  ansible.builtin.template:
+    src: backup-failed.service.j2
+    dest: /etc/systemd/system/bkp-backup-failed@.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd
+
+- name: Pull | service and timer per Nextcloud instance
+  ansible.builtin.template:
+    src: "unit.{{ item.1 }}.j2"
+    dest: "/etc/systemd/system/bkp-{{ item.0.name }}.{{ item.1 }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ bkp_nextcloud_instances | product(['service', 'timer']) | list }}"
+  loop_control: { label: "bkp-{{ item.0.name }}.{{ item.1 }}" }
+  vars:
+    unit_desc: "Pull backup of the Nextcloud instance {{ item.0.name }}"
+    unit_exec: "{{ bkp_bin_dir }}/{{ item.0.name }}_backup.sh"
+    unit_time: "{{ item.0.hour }}"
+  notify: Reload systemd
+
+- name: Pull | service and timer per site
+  ansible.builtin.template:
+    src: "unit.{{ item.1 }}.j2"
+    dest: "/etc/systemd/system/bkp-{{ item.0.name }}.{{ item.1 }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ bkp_blog_instances | product(['service', 'timer']) | list }}"
+  loop_control: { label: "bkp-{{ item.0.name }}.{{ item.1 }}" }
+  vars:
+    unit_desc: "Pull backup of the site {{ item.0.name }}"
+    unit_exec: "{{ bkp_bin_dir }}/{{ item.0.name }}_backup.sh"
+    unit_time: "{{ item.0.hour }}"
+  notify: Reload systemd
+
+# The three versioning runs. They work on what the pulls brought in, so they
+# must sit after the last pull - hence the fixed times in the defaults.
+- name: Pull | service and timer for the versioning runs
+  ansible.builtin.template:
+    src: "unit.{{ item.1 }}.j2"
+    dest: "/etc/systemd/system/bkp-{{ item.0.unit }}.{{ item.1 }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ _bkp_versioning | product(['service', 'timer']) | list }}"
+  loop_control: { label: "bkp-{{ item.0.unit }}.{{ item.1 }}" }
+  vars:
+    _bkp_versioning:
+      - unit: nc-rdiff
+        desc: "Version the Nextcloud backups (rdiff-backup)"
+        exec: >-
+          /usr/bin/env SRC={{ bkp_root }}/nextcloud DST={{ bkp_root }}/nextcloud-rdiff
+          KEEP={{ bkp_keep_nextcloud }} LOGDIR={{ bkp_log_dir }}
+          {{ bkp_bin_dir }}/nc_rdiff.sh
+        time: "{{ bkp_time_nc_rdiff }}"
+      - unit: blog-archive
+        desc: "Archive daily states of the site as tar"
+        exec: >-
+          /usr/bin/env SRC={{ bkp_root }}/blog-data DST={{ bkp_root }}/blog-archive
+          KEEP_DAYS={{ bkp_keep_blog_days }} KEEP_MONTHS={{ bkp_keep_blog_months }}
+          LOGDIR={{ bkp_log_dir }} {{ bkp_bin_dir }}/blog_tar.sh
+        time: "{{ bkp_time_blog_tar }}"
+      - unit: system
+        desc: "Version this host's own /etc (rdiff-backup)"
+        exec: "/usr/bin/env KEEP={{ bkp_keep_system }} {{ bkp_bin_dir }}/system_rdiff.sh"
+        time: "{{ bkp_time_system }}"
+    unit_desc: "{{ item.0.desc }}"
+    unit_exec: "{{ item.0.exec }}"
+    unit_time: "{{ item.0.time }}"
+  notify: Reload systemd
+
+- name: Pull | enable the timers
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+    daemon_reload: true
+  loop: >-
+    {{ (bkp_nextcloud_instances + bkp_blog_instances) | map(attribute='name')
+       | map('regex_replace', '^', 'bkp-') | map('regex_replace', '$', '.timer') | list
+       + ['bkp-nc-rdiff.timer', 'bkp-blog-archive.timer', 'bkp-system.timer'] }}

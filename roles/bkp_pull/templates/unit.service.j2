@@ -1,0 +1,16 @@
+[Unit]
+Description={{ unit_desc }}
+OnFailure=bkp-backup-failed@%n.service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart={{ unit_exec }}
+# The pull needs root to write the backup tree and to read the SSH key.
+User=root
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+# A hanging rsync must not block the next night.
+TimeoutStartSec={{ unit_timeout | default('6h') }}

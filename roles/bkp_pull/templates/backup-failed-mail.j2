@@ -1,0 +1,20 @@
+#!/bin/bash
+# {{ ansible_managed }}
+# Mail about a failed backup or versioning unit (OnFailure=). Called as
+# bkp-backup-failed@<unit>.service; the recipient is root (-> msmtp-aliases).
+#
+# The runs sit inside the night window, so the message goes through night-mail
+# when common_msmtp has deployed it: one mail per night instead of one per
+# failing unit. Without it, mail at once.
+set -u
+unit="${1:?unit missing}"
+MAIL=/usr/bin/mail
+[ -x /usr/local/sbin/night-mail ] && MAIL=/usr/local/sbin/night-mail
+{
+  echo "The unit $unit on $(hostname) failed ($(date '+%F %T'))."
+  echo
+  systemctl status "$unit" --no-pager -n 0 2>&1 | head -8
+  echo
+  echo "Last journal lines:"
+  journalctl -u "$unit" -n 40 --no-pager 2>&1
+} | "$MAIL" -s "{{ inventory_hostname_short }}: $unit failed" root

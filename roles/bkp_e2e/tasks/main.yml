@@ -1,0 +1,103 @@
+---
+# -----------------------------------------------------------------------------
+# End-to-end checks in a rootless Podman container (Playwright + Chromium).
+#
+# Carried over from the previous machine. Two things changed on purpose:
+#   1. It runs as its own unprivileged user, not as a personal login.
+#   2. The results go to mail by default. The old setup sent them to Zabbix,
+#      which ran on the machine being retired - so the sink is now a variable.
+# -----------------------------------------------------------------------------
+- name: E2E | check the sink is configured
+  ansible.builtin.assert:
+    that:
+      - bkp_e2e_sink in ['mail', 'zabbix']
+      - bkp_e2e_sink != 'zabbix' or bkp_e2e_zabbix_server | length > 0
+    fail_msg: "bkp_e2e_sink must be mail, or zabbix together with bkp_e2e_zabbix_server"
+
+- name: E2E | unprivileged user for the container
+  ansible.builtin.user:
+    name: "{{ bkp_e2e_user }}"
+    system: true
+    create_home: true
+    shell: /sbin/nologin
+    comment: "runs the end-to-end checks (rootless podman)"
+  register: bkp_e2e_account
+
+- name: E2E | the user must keep running without a login session
+  ansible.builtin.command: "loginctl enable-linger {{ bkp_e2e_user }}"
+  args:
+    creates: "/var/lib/systemd/linger/{{ bkp_e2e_user }}"
+
+- name: E2E | directory
+  ansible.builtin.file:
+    path: "{{ bkp_e2e_dir }}"
+    state: directory
+    owner: "{{ bkp_e2e_user }}"
+    group: "{{ bkp_e2e_user }}"
+    mode: "0750"
+
+- name: E2E | the checks themselves, unchanged
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ bkp_e2e_dir }}/{{ item }}"
+    owner: "{{ bkp_e2e_user }}"
+    group: "{{ bkp_e2e_user }}"
+    mode: "0750"
+  loop:
+    - run.py
+    - run.sh
+    - check_nextcloud.py
+    - check_site_search.py
+    - Containerfile
+    - make_docx.py
+
+- name: E2E | configuration of the targets
+  ansible.builtin.template:
+    src: targets.ini.j2
+    dest: "{{ bkp_e2e_dir }}/targets.ini"
+    owner: "{{ bkp_e2e_user }}"
+    group: "{{ bkp_e2e_user }}"
+    # Holds no passwords (those sit in the credentials files), but names the
+    # instances - no reason for anyone else to read it.
+    mode: "0640"
+
+# The credentials files (one per Nextcloud target, referenced as
+# "credentials" in bkp_e2e_targets) are NOT deployed here: they hold the check
+# accounts' passwords and are placed by hand, mode 0600, owned by the check
+# user. The role deliberately does not touch them.
+- name: E2E | is the image already built?
+  ansible.builtin.command: "podman image exists {{ bkp_e2e_image }}"
+  become: true
+  become_user: "{{ bkp_e2e_user }}"
+  environment: "{{ bkp_e2e_podman_env }}"
+  register: bkp_e2e_image_present
+  changed_when: false
+  failed_when: false
+
+# Pulls the Playwright base image (~1.5 GB) on the first run.
+- name: E2E | build the image
+  ansible.builtin.command:
+    cmd: "podman build -t {{ bkp_e2e_image }} -f {{ bkp_e2e_dir }}/Containerfile {{ bkp_e2e_dir }}"
+    chdir: "{{ bkp_e2e_dir }}"
+  become: true
+  become_user: "{{ bkp_e2e_user }}"
+  environment: "{{ bkp_e2e_podman_env }}"
+  when: bkp_e2e_image_present.rc != 0
+  changed_when: true
+
+- name: E2E | service and timer
+  ansible.builtin.template:
+    src: "e2e-check.{{ item }}.j2"
+    dest: "/etc/systemd/system/e2e-check.{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [service, timer]
+  notify: Reload systemd
+
+- name: E2E | enable the timer
+  ansible.builtin.systemd:
+    name: e2e-check.timer
+    enabled: true
+    state: started
+    daemon_reload: true

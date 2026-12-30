@@ -1,0 +1,10 @@
+[Unit]
+Description=Run the end-to-end checks hourly
+
+[Timer]
+OnCalendar=*-*-* {{ bkp_e2e_time }}
+RandomizedDelaySec=2min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,50 @@
+---
+# Pull backups of the Nextcloud instances and the blog onto this host.
+# The host PULLS: the servers have no write access here, exactly as the
+# previous backup machine did it. One SSH key per direction, restricted on the
+# far side by the backup gate (common_ssh, ssh_backup_gate_enabled).
+
+# Where everything lives. One filesystem, large enough for all instances plus
+# their rdiff history - see docs: the previous machine held 926 GB.
+bkp_root: /srv/backup
+bkp_bin_dir: /opt/bkp-backup
+bkp_log_dir: /var/log/bkp-backup
+
+# Private key this host uses to reach the servers. Generated on first run if
+# missing; the public key must then be added to each server's
+# ssh_root_authorized_keys with the backup-gate forced command.
+bkp_ssh_key: /root/.ssh/bkp_pull_ed25519
+
+# Nextcloud instances to pull. Set in the host_vars - the real values name
+# hosts and databases and stay out of this public repository.
+#   - name: <short name>          directory below bkp_root
+#     remote_host: <fqdn>         SSH target
+#     remote_port: 10022
+#     db_name: <database>
+#     remote_www: /srv/nextcloud-www
+#     remote_data: /data
+#     remote_stamp: true|false    set the Monit timestamp on the server
+#     hour: "01:04"               when the timer fires
+bkp_nextcloud_instances: []
+
+# The blog (static site: no database, no WordPress) - also a list so a second
+# site can be added later.
+#   - name: blog
+#     remote_host: <fqdn>
+#     remote_port: 10022
+#     hour: "02:32"
+bkp_blog_instances: []
+
+# Retention, in rdiff-backup notation. Values of the previous machine.
+bkp_keep_nextcloud: 365D
+bkp_keep_system: 180D
+bkp_keep_blog_days: 30
+bkp_keep_blog_months: 12
+
+# Times of the versioning runs (after the pulls).
+bkp_time_nc_rdiff: "03:15"
+bkp_time_blog_tar: "03:00"
+bkp_time_system: "03:33"
+
+# Spread the timers so two runs never hit the disk at once.
+bkp_randomized_delay: 300

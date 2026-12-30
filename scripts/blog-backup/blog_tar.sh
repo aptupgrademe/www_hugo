@@ -1,7 +1,7 @@
 #!/bin/bash
 # =============================================================================
 # Blog-Sicherung als komprimiertes Archiv (ersetzt blog_rdiff.sh, 2026-11-20).
-#   Quelle: <SRC>/<instanz>: lokal (/data/backup/blog-data) oder über SSH (root@nas::/storage)
+#   Quelle: <SRC>/<instanz>: lokal (/data/backup/blog-data) oder über SSH (root@<host>::/storage)
 #   Ziel:   <DST>/<instanz>_<datum>.tar.gz    (ein Archiv pro Lauf)
 #
 # Warum kein rdiff-backup mehr: Hugo schreibt bei jedem Build alle ~70.000 Seiten
@@ -20,7 +20,7 @@
 # Ältere Stände bis 2026-11-19 liegen weiter in der rdiff-Historie (blog_rdiff.sh).
 #
 # Aufruf (backup-all.sh):
-#   SRC=root@nas::/storage DST=/data/backup/blog-archive LOGDIR=/data/backup/wordpress/logs blog_tar.sh
+#   SRC=root@<host>::/storage DST=/data/backup/blog-archive LOGDIR=/data/backup/wordpress/logs blog_tar.sh
 # Die Erfolgszeile enthält "=== rdiff erfolgreich", darauf wartet backup-autoshutdown.
 # =============================================================================
 

@@ -1,0 +1,15 @@
+[Unit]
+Description=End-to-end browser checks (Nextcloud + Collabora, site search)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Rootless Podman: run.sh sets XDG_RUNTIME_DIR itself, which needs linger
+# (enabled by this role) so /run/user/<uid> exists without a login.
+User={{ bkp_e2e_user }}
+Group={{ bkp_e2e_user }}
+WorkingDirectory={{ bkp_e2e_dir }}
+ExecStart={{ bkp_e2e_dir }}/run.sh
+# A failed check is retried once after two minutes, so a run can take a while.
+TimeoutStartSec=30min

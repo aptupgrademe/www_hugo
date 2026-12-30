@@ -1,0 +1,38 @@
+---
+# Hostname of this machine. Without it a cloud image stays "localhost", and
+# every mail subject built from $(hostname -f) says "localhost" - useless once
+# several servers share one alert address.
+bkp_hostname: "{{ inventory_hostname }}"
+
+# Base packages. Deliberately the same list as the blog host minus nginx and
+# its repository: the common_* roles expect nftables and the SELinux tooling to
+# be there, and a cloud image does not have them.
+bkp_packages:
+  # --- Firewall (common_firewall) ---
+  - nftables
+  # --- SELinux tooling (common_selinux) ---
+  - policycoreutils
+  - policycoreutils-python-utils
+  - selinux-policy-targeted
+  # --- The backup itself ---
+  - rsync
+  - rdiff-backup
+  - tar
+  - gzip
+  # --- Mail: msmtp provides sendmail, not /usr/bin/mail, which the failure
+  #     mail and night-mail both call ---
+  - s-nail
+  # --- Utilities ---
+  - curl
+  - git
+  - cronie                # the rkhunter daily cron job needs it
+  - nano
+  - tmux
+  # --- Diagnostics ---
+  - htop
+  - sysstat
+  - strace
+
+# Only needed when the end-to-end checks run here (bkp_e2e_enabled).
+bkp_packages_e2e:
+  - podman

@@ -1,0 +1,92 @@
+---
+# -----------------------------------------------------------------------------
+# Base of a pull backup host. Same shape as blog_packages, minus the web
+# server: hostname, EPEL, full update, the two reboot checks, base packages,
+# firewalld out of the way. The comments there explain the why in full; the
+# short version is repeated at each step so this role can be read on its own.
+# -----------------------------------------------------------------------------
+
+- name: Packages | Set the system hostname
+  ansible.builtin.hostname:
+    name: "{{ bkp_hostname }}"
+
+- name: Packages | Matching entry in /etc/hosts
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: '^127\.0\.1\.1'
+    line: "127.0.1.1  {{ bkp_hostname }}"
+
+# fail2ban lives in EPEL.
+- name: Packages | EPEL repository
+  ansible.builtin.dnf:
+    name: epel-release
+    state: present
+
+# Kernel packages are excluded: common_ssh's hardening drop-in
+# (ProtectKernelModules=yes) masks /usr/lib/modules inside every SSH session,
+# Ansible's own connection included, so installing a kernel from here always
+# fails. Kernels arrive through dnf-automatic, which runs from a timer.
+- name: Packages | Upgrade all system packages  # noqa: package-latest - a full update is the point of this task
+  ansible.builtin.dnf:
+    name: "*"
+    state: latest
+    update_cache: true
+    exclude: kernel*
+
+# Must go through systemd-run: a plain stat would look inside the SSH
+# session's own mount namespace, where /lib/modules is masked empty, and
+# would then always report a reboot as needed.
+- name: Packages | Does the running kernel's module directory still exist?
+  ansible.builtin.command: >-
+    systemd-run --wait --pipe --quiet --
+    test -d /lib/modules/{{ ansible_facts['kernel'] }}
+  register: bkp_running_kernel_modules
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: Packages | Reboot - the running kernel's modules are gone
+  ansible.builtin.reboot:
+    reboot_timeout: 300
+  when: bkp_running_kernel_modules.rc != 0
+
+- name: Packages | yum-utils (needs-restarting)
+  ansible.builtin.dnf:
+    name: yum-utils
+    state: present
+
+# needs-restarting -r exits 1 when a reboot is required, 0 when not.
+- name: Packages | Is a reboot pending for other reasons? (glibc, systemd, openssl)
+  ansible.builtin.command: >-
+    systemd-run --wait --pipe --quiet --
+    needs-restarting -r
+  register: bkp_needs_restarting
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: Packages | Reboot - needs-restarting reports a pending reboot
+  ansible.builtin.reboot:
+    reboot_timeout: 300
+  when: bkp_needs_restarting.rc == 1
+
+- name: Packages | Base packages
+  ansible.builtin.dnf:
+    name: "{{ bkp_packages }}"
+    state: present
+
+- name: Packages | Container runtime for the end-to-end checks
+  ansible.builtin.dnf:
+    name: "{{ bkp_packages_e2e }}"
+    state: present
+  when: bkp_e2e_enabled | default(false) | bool
+
+# We run nftables directly through its own systemd service (common_firewall).
+# firewalld would write into the same ruleset and undo ours.
+- name: Packages | Disable and stop firewalld
+  ansible.builtin.systemd:
+    name: firewalld
+    enabled: false
+    state: stopped
+    masked: true
+  failed_when: false

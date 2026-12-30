@@ -1,0 +1,37 @@
+---
+# End-to-end checks: a real browser logs in to Nextcloud, opens a document in
+# Collabora, waits until the document server has rendered it, closes it and
+# logs out. Taken over from the previous machine unchanged.
+bkp_e2e_enabled: false
+
+bkp_e2e_dir: /opt/bkp-e2e
+bkp_e2e_user: e2e                 # rootless podman, not root
+bkp_e2e_time: "*:57"              # hourly at :57, as before
+
+# Targets go in the host_vars: they carry hostnames and a check account.
+#   - name: <short name>
+#     kind: nextcloud | site
+#     url: https://...
+#     user: <check account>
+#     password_file: /etc/bkp-e2e/<name>.pass   (0600, deployed separately)
+bkp_e2e_targets: []
+
+# Where the results go. "mail" needs nothing else; "zabbix" needs a reachable
+# trapper. The previous machine sent to Zabbix and fell back to mail when it
+# was unreachable - with Zabbix gone, mail is the safe default.
+bkp_e2e_sink: mail
+bkp_e2e_zabbix_server: ""
+bkp_e2e_zabbix_port: 10051
+
+# Timezone the container runs in (timestamps in the checks' screenshots).
+bkp_e2e_tz: "Europe/Berlin"
+
+# Locally built image; the Containerfile pins the Playwright version.
+bkp_e2e_image: "localhost/local/e2e-check:latest"
+
+# Environment both podman calls of this role need. become_user sets neither
+# HOME nor XDG_RUNTIME_DIR, and rootless podman will not run without them;
+# /run/user/<uid> exists because this role enables linger first.
+bkp_e2e_podman_env:
+  HOME: "{{ bkp_e2e_account.home | default('/home/' ~ bkp_e2e_user) }}"
+  XDG_RUNTIME_DIR: "/run/user/{{ bkp_e2e_account.uid | default(0) }}"

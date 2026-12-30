@@ -1,0 +1,10 @@
+[Unit]
+Description={{ unit_desc }} (timer)
+
+[Timer]
+OnCalendar=*-*-* {{ unit_time }}:00
+RandomizedDelaySec={{ bkp_randomized_delay }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

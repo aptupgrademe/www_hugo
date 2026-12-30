@@ -1,0 +1,60 @@
+---
+# =============================================================================
+# Playbook: bkp.yml
+# Provisions a pull backup host on a fresh AlmaLinux 10 server.
+#
+# The host PULLS the backups of the Nextcloud instances and the site over SSH
+# and - optionally - runs the end-to-end checks. Same hardened base as the blog
+# host: every common_* role is reused unchanged, which is the whole point of
+# this playbook. A backup host is a blog host without a web server.
+#
+# QUICK START - first-time setup on a new host
+# -----------------------------------------------------------------------------
+# 1. Add the host to the 'bkp' group in inventory/hosts.yml (topology only -
+#    the address goes into host_vars).
+# 2. cp inventory/host_vars/bkp/vars.yml.example inventory/host_vars/bkp/vars.yml
+#    and fill it in; vault.yml for the mail password, then ansible-vault encrypt.
+# 3. ansible_port: 22 for the first run (fresh server default).
+# 4. Dry run first, as everywhere here:
+#      ansible-playbook bkp.yml -l bkp --check --diff --vault-password-file .vault_pass
+#    Then the real run. It reboots once by itself and finishes on port 10022.
+# 5. Set ansible_port to 10022 afterwards.
+# 6. THEN the manual step that cannot be automated: bkp_pull prints the public
+#    key of this host. It has to be added to ssh_root_authorized_keys of every
+#    server that is backed up, with the backup gate's forced command, and the
+#    fixed address of this host to their fw_ssh_geo_extra. Do that with the
+#    provider console open - ssh_root_authorized_keys is an exclusive list.
+# 7. Run each backup once by hand, read the log, and restore something.
+#
+# Deliberately NOT included (they belong to the blog):
+#   blog_packages, blog_web, blog_visitor_stats, blog_pgp, blog_verify
+# Deliberately NOT included for now (decision pending, see notes/):
+#   common_prometheus, common_grafana, common_loki - the monitoring stack.
+# =============================================================================
+- name: Install and configure the backup host
+  hosts: bkp
+  gather_facts: true
+  gather_subset:
+    - min
+  become: false
+  roles:
+    - { role: common_version_check,      tags: [common_version_check] }
+    - { role: bkp_packages,              tags: [bkp_packages] }
+    - { role: common_ssh,                tags: [common_ssh] }
+    - { role: common_firewall,           tags: [common_firewall] }
+    - { role: common_sysctl,             tags: [common_sysctl] }
+    - { role: common_cis_hardening,      tags: [common_cis_hardening] }
+    - { role: common_selinux,            tags: [common_selinux] }
+    - { role: bkp_pull,                  tags: [bkp_pull] }
+    - { role: bkp_e2e,                   tags: [bkp_e2e], when: bkp_e2e_enabled | bool }
+    - { role: common_node_exporter,      tags: [common_node_exporter] }
+    - { role: common_fail2ban,           tags: [common_fail2ban] }
+    - { role: common_msmtp,              tags: [common_msmtp] }
+    - { role: common_dnf_automatic,      tags: [common_dnf_automatic] }
+    - { role: common_rkhunter,           tags: [common_rkhunter] }
+    - { role: common_auditd,             tags: [common_auditd] }
+    - { role: common_logrotate,          tags: [common_logrotate] }
+    - { role: common_monit,              tags: [common_monit] }
+    - { role: common_selinux_monitoring, tags: [common_selinux_monitoring] }
+    - { role: common_version_active,     tags: [common_version_active] }
+    - { role: common_aide_refresh,       tags: [common_aide_refresh] }

@@ -1,0 +1,6 @@
+[Unit]
+Description=Mail about a failed backup unit (%i)
+
+[Service]
+Type=oneshot
+ExecStart={{ bkp_bin_dir }}/backup-failed-mail %i

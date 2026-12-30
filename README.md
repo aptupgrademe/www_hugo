@@ -45,6 +45,15 @@ Build machine (Hugo, Pagefind)
 
 There is no PHP, no database, no container runtime and no login for visitors.
 
+## Second playbook: the backup host (`bkp.yml`)
+
+A backup host is a blog host without a web server, so it lives here instead of
+in a repository of its own: `bkp.yml` reuses every `common_*` role unchanged and
+adds three roles of its own (`bkp_packages`, `bkp_pull`, `bkp_e2e`). It **pulls**
+the backups of the Nextcloud instances and of the site over SSH - the servers
+keep no write access to their own backups - and optionally runs the end-to-end
+browser checks. See `roles/bkp_pull/readme.md`.
+
 ## What is in it
 
 ### Web server (`blog_web`)
@@ -166,12 +175,14 @@ ssh -i <key> -p 10022 blogdeploy@<host> "activate $(date -u +%Y%m%d-%H%M%S)"
 ```
 www_hugo/
 ├── blog.yml                 # The playbook
+├── bkp.yml                  # Backup host: pulls the backups, runs the e2e checks
 ├── inventory/
 │   ├── hosts.yml            # Inventory (gitignored)
 │   ├── group_vars/all/      # main.yml, versions.yml (all version pins)
 │   └── host_vars/<host>/    # vars.yml, vault.yml (gitignored), *.example
 ├── roles/
 │   ├── blog_*               # Packages, web server, checks, visitor statistics
+│   ├── bkp_*                # Backup host: base, pull backups, e2e checks
 │   └── common_*             # SSH, firewall, hardening, monitoring
 ├── scripts/
 │   ├── blog-backup/         # Pull backup for a backup machine, see its README

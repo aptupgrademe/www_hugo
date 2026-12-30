@@ -1,0 +1,27 @@
+# {{ ansible_managed }}
+# Configuration of the end-to-end checks, rendered from bkp_e2e_targets.
+[general]
+tz = {{ bkp_e2e_tz }}
+mail_to = {{ email }}
+image = {{ bkp_e2e_image }}
+sink = {{ bkp_e2e_sink }}
+{% if bkp_e2e_sink == 'zabbix' %}
+
+[zabbix]
+server = {{ bkp_e2e_zabbix_server }}
+port = {{ bkp_e2e_zabbix_port }}
+{% endif %}
+{% for t in bkp_e2e_targets %}
+
+[{{ t.name }}]
+kind = {{ t.kind }}
+{% if t.credentials is defined %}
+credentials = {{ t.credentials }}
+{% endif %}
+{% if bkp_e2e_sink == 'zabbix' %}
+zabbix_host = {{ t.zabbix_host }}
+{% endif %}
+{% if t.env is defined %}
+env = {{ t.env }}
+{% endif %}
+{% endfor %}
