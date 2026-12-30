@@ -22,8 +22,9 @@ werden, weil FreeBSD ein anderes Modell hat. Und ein kleiner Rest – im
 Wesentlichen alles, was auf eBPF oder auf SELinux-Typenübergängen aufbaut –
 **hat überhaupt kein Gegenstück**.
 
-Der härteste Befund: **die mühsam erkämpfte HTTP/3-Lösung lässt sich nicht
-übertragen.** Dazu unten mehr.
+Der härteste Befund betrifft HTTP/3: `quic_bpf` ist eBPF, und eBPF gibt es auf
+FreeBSD nicht. Die nötige nginx-Fassung dagegen schon – dazu das eigene Kapitel
+weiter unten.
 
 ---
 
@@ -40,6 +41,49 @@ cloud-init. Vom Herunterladen bis zum angemeldeten System waren es keine zehn
 Minuten.
 
 ---
+
+## Feature gegen Feature – die kurze Liste
+
+Wer nur wissen will, was wem entgegensteht:
+
+| Linux (hier im Einsatz) | FreeBSD | |
+|---|---|---|
+| `dnf` / `rpm` | `pkg` | = |
+| `dnf-automatic` `upgrade_type=security` | `pkg audit` + `periodic security` | **+** |
+| `needs-restarting -r` | `freebsd-version -k` gegen `uname -r` | ~ |
+| EPEL + nginx.org + gepinnte Signaturschlüssel | **ein** Paketbaum, dazu `poudriere` für Eigenbauten | **+** |
+| systemd-Unit | `rc.d`-Skript + `/etc/rc.conf` (`sysrc`) | ~ |
+| systemd-Timer | `cron` + `periodic` | ~ |
+| `Persistent=true` (Lauf nachholen) | – | ✗ |
+| `OnFailure=` (Fehlermail je Unit) | – | ✗ |
+| `ProtectKernelModules`, `PrivateTmp`, … | Jail-Schalter (`allow.*`, `mount.devfs`) | ~ |
+| `NoNewPrivileges` + Domänenübergänge | – (es gibt keine Domänen) | ✗ |
+| `systemd-run --wait` als Fluchtweg aus der SSH-Sandbox | nicht nötig – es gibt keine Sandbox um SSH | **+** |
+| `journalctl -u`, journald | `syslogd` + `/var/log` | ~ |
+| `logrotate` | `newsyslog` (Basissystem) | **+** |
+| `auditd` + `audit-rules` (Extrapaket) | OpenBSM (Basissystem) | **+** |
+| SELinux `targeted` policy | Jail (+ `mac_*`-Module, aber **keine fertige Richtlinie**) | ~ |
+| SELinux-Kontexte, `restorecon`, `.te`-Module | – (keine Kontexte im Dateisystem) | ✗ / **+** |
+| `mac_portacl` als Gegenstück zu „SELinux lässt nginx nur Port 8008 binden" | `mac_portacl` | = |
+| Capabilities (`CAP_BPF`, `CAP_NET_ADMIN`) | Capsicum (anderes Modell: Programm sperrt sich selbst ein) | ~ |
+| eBPF (`quic_bpf`) | – | ✗ |
+| nftables | `pf` | = |
+| nft-Set je Adressfamilie | eine pf-Tabelle für beide | **+** |
+| Set-Eintrag mit `timeout 1d` | – (Ersatz: `pfctl -T expire` per cron) | ✗ |
+| dynamische Sets + `update`-Regel für Portscans | `max-src-conn-rate … overload … flush global` | **+** |
+| `meta skuid` | `user` / `group` in der Regel | = |
+| `limit rate … log` (gedrosseltes Protokoll) | – (pflog ist ein Mitschnitt, ungedrosselt) | ✗ |
+| nft-Include für die Länderliste | `table <x> persist file "…"` | **+** |
+| `ct direction original` gegen gefälschte SYNs | `synproxy state` | **+** |
+| fail2ban (Protokoll + regulärer Ausdruck) | `blacklistd` (Socket, Basissystem) | **+** |
+| AIDE | AIDE **0.19.4** (neuer als die hängende 0.19.2) + `mtree` + `100.chksetuid` | **+** |
+| rkhunter | **gibt es nicht als Paket** | ✗ |
+| msmtp | `dma` (Basissystem) oder msmtp | **+** |
+| `psi=1`, Pressure-Anzeige | – | ✗ |
+| LVM/mdadm + ext4/xfs | **ZFS** mit Schnappschüssen, Prüfsummen, Boot-Umgebungen | **+** |
+| Podman/Quadlet für Dienste | Jails (`bastille`), kein Container-Laufzeitsystem nötig | ~ |
+| Ansible `dnf` / `systemd` / `selinux` | `pkgng` / `service` + `sysrc` / – | ~ |
+| Python liegt bereit | **liegt nicht** – erster Schritt `raw: pkg install python3` | ✗ |
 
 ## Die Gegenüberstellung
 
@@ -195,16 +239,24 @@ Gemessen: 1.26.3 hing 40 von 320 Abrufen, 1.30.6 40 von 1.000, 1.31.8 0 von
 
 Was gemessen wurde: `pkg install nginx` liefert **nginx 1.30.9, gebaut mit
 `--with-http_v3_module`** – HTTP/3 ist also da, ohne Fremdquelle, ohne gepinnte
-Signaturschlüssel, ohne die ganze nginx.org-Repository-Mechanik. Aber genau die
-Fassung 1.30.x war es, die hier 40 von 1.000 Abrufen hängen ließ, und das
-Mittel dagegen fehlt.
+Signaturschlüssel, ohne die ganze nginx.org-Repository-Mechanik.
 
-Realistische Wege wären: HTTP/3 weglassen; nginx aus den Ports mit neuerer
-Fassung selbst bauen und hoffen, dass das Problem ohne `quic_bpf` kleiner ist;
-oder einen anderen Webserver nehmen. **Keiner davon ist geprüft** – das wäre
-der nächste Versuch in der Testmaschine, und er braucht Lastmessungen über
-tausende Abrufe, nicht acht saubere Downloads. (Auch diese Lehre steht in
-diesem Repository: acht saubere Downloads haben damals nichts bewiesen.)
+**Nachtrag, und er entschärft den Befund deutlich:** der Paketbaum enthält auch
+`nginx-devel` in **1.31.11** – also die Hauptentwicklungslinie, und damit eine
+Fassung *neuer* als die 1.31.8, die hier 0 von 2.370 Abrufen hängen ließ. Die
+Fassung ist auf FreeBSD also zu haben. Was fehlt, ist allein der Schalter.
+
+Und beim genauen Lesen der eigenen Messreihe fällt auf: **1.26.3 hing auch
+*mit* `quic_bpf`.** Die Fassung war das Entscheidende. Ob `quic_bpf` auf 1.31
+überhaupt noch nötig ist, haben die Messungen von damals nie getrennt geprüft –
+es wurde beides zusammen eingeschaltet. Gut möglich, dass FreeBSD mit
+`nginx-devel` ohne jeden Schalter sauber neu lädt.
+
+Beweisen lässt sich das nur mit einer Lastmessung über tausende Abrufe mit
+offen gehaltenen Verbindungen, genau wie damals – acht saubere Downloads haben
+hier schon einmal nichts bewiesen. **Das wäre der erste Versuch auf einem
+realen Server.** Weitere Rückfallebenen: `freenginx-devel` (1.31.7, der Fork)
+oder `caddy` (2.11.9), das HTTP/3 von Haus aus kann.
 
 ---
 
