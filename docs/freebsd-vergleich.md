@@ -284,6 +284,186 @@ mit allem, was hier über Monate hineingeflossen ist, ist es nicht.
 
 ---
 
+## Reifegrad: realer Server ja, live nein
+
+**Für einen realen Testserver reicht der Stand.** Was in `bsd.yml` steht, ist
+auf einer echten Maschine gelaufen, nicht nur gedacht: Grundausstattung,
+Paketfilter und Jail. Der nächste sinnvolle Schritt wäre ein gemieteter Server
+mit fester Adresse, auf dem der Blog **parallel** aufgebaut wird – unter einem
+eigenen Namen, nicht unter dem echten. Dann lässt sich das messen, was hier
+offen ist, allen voran HTTP/3 unter Last.
+
+**Live nehmen kann man das nicht.** Nicht, weil etwas kaputt wäre, sondern weil
+schlicht die Hälfte fehlt. Konkret:
+
+| fehlt | warum das live blockiert |
+|---|---|
+| **TLS** | Es gibt keine `bsd`-Rolle für certbot. Ohne Zertifikat kein HTTPS, und die Domäne steht auf der HSTS-Preload-Liste: ein Zertifikatsfehler lässt sich nicht wegklicken, auch nicht von uns |
+| **Die Seite selbst** | Keine nginx-Konfiguration: keine Kopfzeilen, keine CSP, keine Weiterleitungen, kein `410 Gone` für die entfernten Schlagwortseiten, keine Suche, keine Besucherzählung. `bsd_base` installiert nginx, mehr nicht |
+| **Die Auslieferung** | `blog-deploy` ist auf Linux zugeschnitten; die Releases sind hart verlinkt (`rsync -H`) |
+| **Der Webserver in der Jail** | Die Jail ist bewiesen, aber nginx läuft noch **nicht** darin. Dazu käme: eigene Adresse statt `ip4 = inherit`, eigener Dateibaum statt nur-lesendem nullfs vom Wirt |
+| **Überwachung** | Kein Prometheus, kein Grafana, kein Loki, kein Monit, kein node_exporter in den Rollen – die Pakete gibt es, die Rollen nicht |
+| **Mail** | Kein msmtp/dma eingerichtet. Ohne das kommt keine einzige Fehlermeldung an |
+| **Sicherung** | Keine Pull-Sicherung für diesen Host |
+| **HTTP/3** | Offen, siehe oben. Das ist eine Messfrage, keine Programmierfrage |
+| **Die Nachtjobs** | AIDE, rkhunter (gibt es nicht!), Integritätsprüfung, Update-Bericht – nichts davon ist gebaut |
+
+Grob geschätzt ist das, was hier liegt, **ein Fünftel bis ein Viertel** des
+Weges: die Teile, bei denen FreeBSD anders funktioniert und man deshalb etwas
+lernt. Der Rest ist Fleißarbeit, bei der FreeBSD sich kaum noch von Linux
+unterscheidet.
+
+Und davor steht die Frage, die keine technische ist: ein dritter Dialekt jeder
+`common_*`-Rolle will dauerhaft gepflegt werden. Siehe unten.
+
+## Vor- und Nachteile gegenüber der jetzigen Lösung
+
+Die jetzige Lösung ist AlmaLinux 10, nginx aus der Hauptentwicklungslinie von
+nginx.org, SELinux im Erzwingen-Modus, nftables, systemd mit Timern und
+Sandbox-Schaltern, dnf-automatic, fail2ban aus EPEL, Prometheus/Grafana/Loki.
+
+### Was besser würde
+
+**Weniger Fremdteile.** Protokollrotation, Prüfpfad, nächtliche
+Sicherheitsprüfungen, Sperren nach Fehlversuchen, Mailversand und die
+Verwundbarkeitsprüfung der Pakete liegen alle im Basissystem. Heute sind das
+logrotate, auditd plus `audit-rules`, eine eigene CIS-Rolle, fail2ban aus EPEL,
+msmtp und dnf-automatic mit einem selbstgeschriebenen `update-vendor-repos`.
+
+**Eine Paketquelle statt drei.** Heute: AlmaLinux, EPEL und nginx.org – letztere
+mit einer lokal abgelegten Schlüsseldatei, deren SHA-256 gepinnt ist, damit dnf
+nicht blind importiert, was der Server gerade anbietet. Auf FreeBSD entfällt
+diese ganze Mechanik. Und wenn man eine eigene Fassung braucht, baut man sie mit
+`poudriere` selbst und hat eine echte eigene Paketquelle statt eines Pins.
+
+**`pkg audit` statt `updateinfo`.** Der Befund, der hier am 20.11.2026 wehgetan
+hat – nginx blieb nach einer Sicherheitsfreigabe stehen, weil nginx.org keine
+Metadaten veröffentlicht – ist auf FreeBSD gar nicht möglich: geprüft wird das
+installierte Paket, nicht die Auskunft der Quelle.
+
+**Der Paketfilter kann mehr von sich aus.** Überlasterkennung, Tabellen aus
+Dateien, `user`-Regeln, `synproxy`. Weniger selbstgebaute Mechanik heißt weniger
+Stellen, an denen die eigene Konstruktion falsch sein kann.
+
+**Das ganze SELinux-Kapitel entfällt.** Keine Domänenübergänge, kein
+`restorecon` nach jedem Anlegen, keine eigenen Richtlinienmodule, kein
+`dontaudit`, das Fehler versteckt. Das ist der größte einzelne Posten an
+Komplexität, den man loswird – man verliert dafür seine Genauigkeit.
+
+**ZFS.** Das ist der Vorteil, den man im Alltag am häufigsten merken würde und
+der in keiner Feature-Tabelle auftaucht: ein Schnappschuss vor jedem Deploy und
+jedem Update, `zfs rollback` als Rückfallebene, Prüfsummen auf allen Daten, und
+mit Boot-Umgebungen (`bectl`) ein Systemupdate, das man zurücknehmen kann. Der
+Blog-Server hat heute nichts davon.
+
+### Was schlechter würde
+
+**Kein systemd.** Nachgeholte Läufe (`Persistent=true`), Fehlermails je Unit
+(`OnFailure=`) und die Sandbox-Schalter je Dienst müsste man alle in Skripten
+nachbauen. Bei acht Timern und einer Fehlermail-Unit ist das die meiste Arbeit
+der ganzen Portierung – und selbstgebaut heißt wieder: eigene Fehler.
+
+**Kein strukturiertes Journal.** `journalctl -u <dienst>` fällt weg, und die
+Anbindung an Loki liefe über syslog statt über journald.
+
+**Keine fertige Zielrichtlinie.** Die Einsperrung ist nur so fein, wie man
+Jails baut. Wer eine Datei-genaue Regel will, bekommt sie nicht.
+
+**Kein `psi=1`.** Die Pressure-Anzeige in Grafana gäbe es nicht mehr.
+
+**rkhunter gibt es nicht als Paket.** Geprüft in der Paketdatenbank von
+FreeBSD 15 – `aide` ist da (sogar in 0.19.4, also neuer als die 0.19.2, die
+hier einmal 2,5 h hing), `rkhunter` nicht.
+
+**Der dritte Dialekt.** Heute teilen sich dieses Repository und `nextcloud_k3s`
+dieselben `common_*`-Rollen; `scripts/compare-roles.sh` zeigt die Abweichungen,
+und eine Härtung, die hier gefunden wird, wandert dorthin. Mit FreeBSD gäbe es
+eine dritte Fassung jeder Rolle. Das ist das stärkste Argument gegen den Umzug
+und hat mit FreeBSD selbst nichts zu tun.
+
+**Das eigene Erfahrungskapital.** Die rund vierzig hart erkämpften Lehren in
+`CLAUDE.md` gelten für Linux. Auf FreeBSD fängt man damit bei null an, und die
+ersten Monate kosten wieder Fehler – nur andere.
+
+### Was gleich bliebe
+
+Ansible, Hugo, nginx als solches, Prometheus, Grafana, Loki, Alloy, Monit,
+certbot, rsync, rdiff-backup. **Alle als Paket vorhanden** (geprüft in der
+Paketdatenbank: `grafana` 13.1.1, `grafana-loki3` 3.7.2, `prometheus`,
+`node_exporter`, `alloy` 1.16.1, `monit` 6.1.0, `py312-certbot`, `gohugo`,
+`rsync` 3.5.2, `py312-rdiff-backup`). Auch Zabbix gäbe es, in 6, 7, 7.4 und 8.
+
+---
+
+## Installieren ohne Ansible
+
+Ansible läuft auf FreeBSD, es braucht nur Python auf dem Ziel. Aber die Frage
+ist berechtigt: FreeBSD hat für mehrere Teile dessen, was hier Ansible macht,
+eigene Antworten.
+
+### Die Erstinstallation: `bsdinstall` als Skript
+
+Das Gegenstück zu Kickstart oder Preseed heißt **`installerconfig`**. Legt man
+eine solche Datei auf das Installationsmedium, läuft die Installation ohne eine
+einzige Frage durch – und der Teil hinter `#!/bin/sh` ist ein ganz normales
+Shell-Skript im frisch installierten System:
+
+    PARTITIONS=ada0 GPT
+    DISTRIBUTIONS="kernel.txz base.txz"
+
+    #!/bin/sh
+    sysrc hostname="web"
+    sysrc sshd_enable=YES
+    sysrc pf_enable=YES
+    pkg install -y python3 nginx
+    pw useradd -n deploy -m -s /bin/sh
+
+Mehr braucht es nicht. Dass `/etc/rc.conf` eine flache Liste von
+Schlüssel-Wert-Paaren ist und `sysrc` sie bearbeitet, macht solche Skripte
+kurz – unter systemd wären das Unit-Dateien, Drop-ins und `systemctl enable`.
+
+### Das Abbild: cloud-init
+
+So lief der Versuch hier. FreeBSD veröffentlicht fertige Abbilder mit
+cloud-init; Rechnername, Schlüssel und erste Befehle kommen aus `user-data`.
+Bei einem gemieteten Server ist das ohnehin der übliche Weg.
+
+### Die Pakete: `poudriere`
+
+Das ist die FreeBSD-Antwort auf „wir brauchen nginx mit anderen Bauoptionen".
+`poudriere` baut aus dem Ports-Baum in einer Jail genau die Pakete, die man
+will, mit genau den Optionen, die man will, und stellt sie als **eigene
+Paketquelle** bereit. Damit entfällt auf einen Schlag: die Fremdquelle
+nginx.org, die gepinnte Signaturschlüsseldatei, die Ausnahmeliste für
+dnf-automatic und die halbe Pin-Verwaltung in `versions.yml`. Man pinnt nicht
+mehr eine fremde Fassung, man baut die eigene.
+
+Der Preis ist ein Baurechner und Bauzeit.
+
+### Die Jails: `bastille`
+
+Für Jails gibt es mit `bastille` ein Werkzeug, das sich ähnlich anfühlt wie
+Container: eine `Bastillefile` beschreibt, was in der Jail passiert, Vorlagen
+lassen sich wiederverwenden. Für mehrere getrennte Dienste auf einem Rechner
+wäre das der Weg – ohne Container-Laufzeitsystem.
+
+### Das Zurücknehmen: `bectl`
+
+Boot-Umgebungen sind das, was unter Linux am meisten fehlt: vor dem Update
+`bectl create vor-update`, und wenn es schiefgeht, bootet man die alte Umgebung.
+Auf ZFS kostet das nichts.
+
+### Was davon Ansible ersetzt – und was nicht
+
+Nichts davon ersetzt Ansible wirklich. `installerconfig` installiert einmal,
+Ansible hält den Zustand. Der Unterschied ist, **wofür** man Ansible noch
+braucht: Paketbau, Erstinstallation und Rücknahme übernehmen eigene Werkzeuge,
+und `rc.conf` ist so einfach, dass die eigentliche Konfigurationsarbeit
+schrumpft. Was bleibt, ist genau das, was Ansible gut kann – und die
+Prüflauf-Disziplin bleibt unverändert nötig.
+
+---
+
 ## Was in der Testmaschine wirklich lief
 
 FreeBSD 15.2-RELEASE, amd64, ZFS, 2 GB, als KVM-Gast; Zugang per cloud-init.
