@@ -1,0 +1,19 @@
+---
+# Grundausstattung. Vieles, wofür unter AlmaLinux eine eigene Rolle nötig war,
+# liegt hier schon im Basissystem - siehe docs/freebsd-vergleich.md.
+bsd_hostname: "{{ inventory_hostname }}"
+
+bsd_base_packages:
+  - nginx
+  - rsync
+  - curl
+  - git
+
+# blacklistd ist das Gegenstück zu fail2ban und liegt im Basissystem. Die
+# Anbindung in sshd ist einkompiliert (geprüft: sshd -t nimmt UseBlacklist an).
+bsd_blacklistd_enabled: true
+
+# Nächtliche Sicherheitsprüfungen. /etc/periodic/security bringt 14 davon mit,
+# pkg audit kommt aus dem Paket dazu.
+bsd_periodic_security_enabled: true
+bsd_periodic_mail_to: "{{ email | default('root') }}"

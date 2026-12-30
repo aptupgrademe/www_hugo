@@ -1,0 +1,33 @@
+---
+# pf-Fassung von common_firewall. Geprüft auf FreeBSD 15.2-RELEASE am
+# 30.12.2026 - was dabei anders ist als unter nftables, steht in
+# docs/freebsd-vergleich.md.
+
+bsd_fw_ext_if: "{{ ansible_facts['default_ipv4']['interface'] | default('vtnet0') }}"
+bsd_fw_ssh_port: 10022
+bsd_fw_web_user: www          # nginx aus pkg läuft unter www (uid 80)
+bsd_fw_http3: true
+
+# Überlast-Erkennung. In nftables brauchte das zwei dynamische Sets und eine
+# update-Regel; pf hat es eingebaut.
+bsd_fw_max_src_conn: 100      # gleichzeitige Verbindungen je Quelle auf 80/443
+bsd_fw_conn_rate: "30/60"     # neue Verbindungen je Quelle und Minute
+bsd_fw_ssh_rate: "5/60"       # dito für SSH
+
+# Tabellen für fail2ban (eine je Jail, wie die nft-Set-Paare). Leer lassen,
+# wenn blacklistd genügt - das braucht keine Tabelle von uns.
+bsd_fw_f2b_tables: []
+
+# Länderliste für SSH. Die Datei wird von bsd_fw_geo_update wöchentlich gebaut.
+bsd_fw_ssh_geo_enabled: false
+bsd_fw_ssh_geo_countries: [DE]
+bsd_fw_ssh_geo_extra: []
+
+# Zusätzliche ausgehende Ports (die Grundausstattung steht in der Vorlage).
+bsd_fw_extra_out_ports: []
+
+# pf-Tabellen kennen keinen Verfall je Eintrag - anders als nft-Sets mit
+# "timeout 1d". Ein cron-Lauf holt das nach.
+bsd_fw_expire_enabled: true
+bsd_fw_expire_seconds: 86400
+bsd_fw_expire_minute: 17

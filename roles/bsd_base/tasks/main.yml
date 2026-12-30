@@ -1,0 +1,47 @@
+---
+- name: base | Rechnername
+  ansible.builtin.hostname:
+    name: "{{ bsd_hostname }}"
+
+- name: base | Pakete
+  community.general.pkgng:
+    name: "{{ bsd_base_packages }}"
+    state: present
+
+# Das Gegenstück zu dnf-automatic mit upgrade_type=security. Es braucht keine
+# updateinfo-Metadaten der Paketquelle: pkg audit bewertet die installierten
+# Pakete gegen vuxml. Genau das Problem, an dem nginx hier am 20.11.2026 auf
+# einer verwundbaren Fassung stehenblieb, gibt es damit nicht.
+- name: base | nächtliche Prüfungen einschalten
+  ansible.builtin.lineinfile:
+    path: /etc/periodic.conf
+    regexp: "^{{ item.k }}="
+    line: '{{ item.k }}="{{ item.v }}"'
+    create: true
+    owner: root
+    group: wheel
+    mode: "0644"
+  loop:
+    - { k: daily_status_security_enable, v: "YES" }
+    - { k: daily_status_security_inline, v: "NO" }
+    - { k: daily_status_security_output, v: "{{ bsd_periodic_mail_to }}" }
+    - { k: daily_status_security_chksetuid_enable, v: "YES" }
+    - { k: daily_status_security_chkuid0_enable, v: "YES" }
+    - { k: daily_status_security_passwdless_enable, v: "YES" }
+    - { k: daily_status_security_pkgaudit_enable, v: "YES" }
+  loop_control: { label: "{{ item.k }}" }
+  when: bsd_periodic_security_enabled | bool
+
+- name: base | blacklistd (fail2ban-Gegenstück aus dem Basissystem)
+  community.general.sysrc:
+    name: blacklistd_enable
+    value: "{{ 'YES' if bsd_blacklistd_enabled | bool else 'NO' }}"
+
+- name: base | sshd meldet Fehlversuche an blacklistd
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: '^#?\s*UseBlacklist'
+    line: "UseBlacklist yes"
+    validate: "sshd -t -f %s"
+  when: bsd_blacklistd_enabled | bool
+  notify: sshd neu laden

@@ -1,0 +1,16 @@
+# {{ ansible_managed }}
+{{ bsd_jail_name }} {
+  path = "{{ bsd_jail_root }}";
+  host.hostname = "{{ bsd_jail_hostname }}";
+  ip4 = {{ bsd_jail_ip4 }};
+  ip6 = {{ bsd_jail_ip6 }};
+  mount.devfs;
+  devfs_ruleset = {{ bsd_jail_devfs_ruleset }};
+  allow.raw_sockets = {{ 1 if bsd_jail_allow_raw_sockets else 0 }};
+  allow.sysvipc     = {{ 1 if bsd_jail_allow_sysvipc else 0 }};
+  allow.mount       = {{ 1 if bsd_jail_allow_mount else 0 }};
+  exec.clean;
+  exec.start = "/bin/sh /etc/rc";
+  exec.stop  = "/bin/sh /etc/rc.shutdown";
+  persist;
+}

@@ -1,0 +1,99 @@
+# {{ ansible_managed }}
+# pf-Fassung des nftables-Regelwerks aus common_firewall.
+# Gelesen wird von unten nach oben: in pf gewinnt die LETZTE passende Regel,
+# ausser bei "quick". Das ist der groesste Unterschied zu nftables, wo die
+# erste Regel gewinnt.
+
+ext_if = "{{ bsd_fw_ext_if }}"
+
+# --- Tabellen (Gegenstueck zu den nft-Sets) --------------------------------
+# Eine Tabelle haelt IPv4 UND IPv6 - in nftables brauchte jedes Set ein Paar.
+# ACHTUNG: pf-Tabellen kennen KEINE Verfallszeit je Eintrag. Das "timeout 1d"
+# der nft-Sets ersetzt ein Cronlauf mit "pfctl -t <tabelle> -T expire".
+table <banned> persist
+{% for short in bsd_fw_f2b_tables | sort %}
+table <f2b_{{ short }}> persist
+{% endfor %}
+table <scanban> persist
+table <privat> const { 0.0.0.0/8, 10.0.0.0/8, 127.0.0.0/8, 169.254.0.0/16, \
+                       172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4, 240.0.0.0/5 }
+{% if bsd_fw_ssh_geo_enabled %}
+# Laenderliste: pf laedt Tabellen direkt aus einer Datei - dafuer brauchte
+# nftables eine eigene include-Datei und eine Transaktion drumherum.
+table <ssh_geo> persist file "/usr/local/etc/pf/ssh-geo.txt"
+{% endif %}
+
+# --- Grundeinstellungen -----------------------------------------------------
+set block-policy drop
+set skip on lo0
+set loginterface $ext_if
+# Kaputte Pakete verwerfen und Fragmente zusammensetzen: deckt ab, was in
+# nftables die XMAS-/NULL-/invalid-Regeln von Hand machen mussten.
+scrub in all fragment reassemble
+
+# ===========================================================================
+# Grundhaltung: alles verwerfen und protokollieren
+# ===========================================================================
+block log all
+
+# Gesperrte Quellen zuerst - "quick", damit keine spaetere pass-Regel sie
+# wieder hereinlaesst. Entspricht dem Blocklist-Check VOR dem
+# established-accept in nftables (Lehre vom 21.10.2026: sonst leben offene
+# Verbindungen eines gesperrten Scanners weiter).
+block drop in quick from <banned>
+{% for short in bsd_fw_f2b_tables | sort %}
+block drop in quick from <f2b_{{ short }}>
+{% endfor %}
+block drop in quick from <scanban>
+block drop in quick from <privat> to any
+
+# Antispoofing fuer die eigenen Adressen (pf kann das als Schluesselwort).
+antispoof quick for $ext_if
+
+# ===========================================================================
+# Eingehend
+# ===========================================================================
+# ICMP, nur die sinnvollen Typen
+pass in on $ext_if inet proto icmp icmp-type { unreach, echoreq, timex, paramprob }
+pass in on $ext_if inet6 proto icmp6 icmp6-type { unreach, toobig, timex, paramprob, \
+    echoreq, echorep, neighbrsol, neighbradv, routersol, routeradv }
+
+# Webserver. max-src-conn-rate ist das Gegenstueck zur Portscan-Erkennung und
+# kann in pf nebenbei noch die gleichzeitigen Verbindungen je Quelle deckeln -
+# in nftables brauchte das zwei dynamische Sets und eine update-Regel.
+pass in on $ext_if proto tcp to port { 80, 443 } \
+    keep state (max-src-conn {{ bsd_fw_max_src_conn }}, \
+                max-src-conn-rate {{ bsd_fw_conn_rate }}, \
+                overload <scanban> flush global)
+{% if bsd_fw_http3 %}
+# UDP 443 = QUIC/HTTP3. Zustandsbehaftet wie in nftables, aber ohne
+# conntrack-Richtung: pf kennt nur seinen eigenen Zustandstabelle.
+pass in on $ext_if proto udp to port 443 keep state
+{% endif %}
+
+# SSH auf dem abweichenden Port
+{% if bsd_fw_ssh_geo_enabled %}
+pass in on $ext_if proto tcp from <ssh_geo> to port {{ bsd_fw_ssh_port }} \
+    keep state (max-src-conn-rate {{ bsd_fw_ssh_rate }}, \
+                overload <scanban> flush global)
+{% else %}
+pass in on $ext_if proto tcp to port {{ bsd_fw_ssh_port }} \
+    keep state (max-src-conn-rate {{ bsd_fw_ssh_rate }}, \
+                overload <scanban> flush global)
+{% endif %}
+
+# ===========================================================================
+# Ausgehend - genauso eng wie die OUTPUT-Kette in nftables
+# ===========================================================================
+# pf kann auf Benutzer und Gruppe filtern ("user"), das ersetzt meta skuid
+# eins zu eins. Der Webserver laeuft unter www und darf nichts nach draussen:
+# ein uebernommener Arbeitsprozess kann nicht nach Hause telefonieren.
+block return out quick on $ext_if user {{ bsd_fw_web_user }}
+
+pass out on $ext_if inet6 proto icmp6 all keep state
+pass out on $ext_if proto { tcp, udp } to port { 53, 123 } keep state
+pass out on $ext_if proto tcp to port { 80, 443 } user root keep state
+pass out on $ext_if proto tcp to port { 465, 587 } keep state
+{% for p in bsd_fw_extra_out_ports %}
+pass out on $ext_if proto tcp to port {{ p }} keep state
+{% endfor %}

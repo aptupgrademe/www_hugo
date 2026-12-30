@@ -1,0 +1,27 @@
+---
+# FreeBSD-Testmaschine - Beispiel. Die echte Datei ist gitignored.
+
+ansible_user: root
+ansible_port: 22
+ansible_host: "{{ server_ipv4 }}"
+
+# PFLICHT auf FreeBSD: das offizielle Abbild bringt kein Python mit, und der
+# Pfad ist ein anderer als unter Linux. bsd.yml installiert es im ersten
+# Durchgang per raw nach; ohne diese Zeile sucht Ansible danach weiter unter
+# /usr/bin/python3 und findet nichts.
+ansible_python_interpreter: /usr/local/bin/python3
+
+server_ipv4: "192.0.2.30"
+server_ipv6: ""
+
+bsd_hostname: "freebsd-test"
+
+# --- Paketfilter -----------------------------------------------------------
+bsd_fw_ext_if: "vtnet0"           # vtnet0 bei virtio, em0/igb0 auf Blech
+bsd_fw_ssh_port: 22               # erst nach dem ersten Lauf auf 10022
+bsd_fw_ssh_geo_enabled: false
+bsd_fw_f2b_tables: []             # leer: blacklistd genügt
+
+# --- Jail ------------------------------------------------------------------
+bsd_jail_name: web
+bsd_jail_thin: true

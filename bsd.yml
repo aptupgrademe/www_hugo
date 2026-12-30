@@ -1,0 +1,40 @@
+---
+# =============================================================================
+# Playbook: bsd.yml - derselbe Blog auf FreeBSD, als Lernstück.
+#
+# Es geht nicht darum, den Blog umzuziehen, sondern darum zu zeigen, wie die
+# Mechanik dieses Repositories auf FreeBSD aussieht. Die vollständige
+# Gegenüberstellung aller Bausteine - mit Urteil, was gleichwertig ist, was
+# anders gedacht werden muss und was schlicht fehlt - steht in
+# docs/freebsd-vergleich.md. Geprüft auf FreeBSD 15.2-RELEASE am 30.12.2026.
+#
+# Was hier NICHT drin ist und warum: siehe das Kapitel "Der eine echte Verlust"
+# (HTTP/3 braucht quic_bpf, und eBPF gibt es auf FreeBSD nicht) sowie
+# "Was teurer wird" (systemd-Timer mit Persistent=true und OnFailure= haben
+# kein Gegenstück).
+#
+#   ansible-playbook bsd.yml -l bsd --check --diff
+# =============================================================================
+- name: FreeBSD-Grundausstattung (braucht noch kein Python auf dem Ziel)
+  hosts: bsd
+  gather_facts: false
+  become: false
+  tasks:
+    # Das offizielle FreeBSD-Abbild bringt kein Python mit - gemessen
+    # 30.12.2026. Ohne diesen Schritt scheitert schon das Sammeln der Fakten.
+    # Danach gehört ansible_python_interpreter in die host_vars.
+    - name: Python nachinstallieren, falls es fehlt
+      ansible.builtin.raw: test -x /usr/local/bin/python3 || env ASSUME_ALWAYS_YES=yes pkg install -y python3
+      register: bsd_py
+      changed_when: "'Installing' in bsd_py.stdout"
+
+- name: FreeBSD einrichten
+  hosts: bsd
+  gather_facts: true
+  gather_subset:
+    - min
+  become: false
+  roles:
+    - { role: bsd_base, tags: [bsd_base] }
+    - { role: bsd_firewall, tags: [bsd_firewall] }
+    - { role: bsd_jail, tags: [bsd_jail] }

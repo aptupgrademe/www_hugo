@@ -1,0 +1,70 @@
+---
+# -----------------------------------------------------------------------------
+# Paketfilter pf. Das Gegenstück zu common_firewall.
+#
+# Beim ersten Lauf gilt dieselbe Vorsicht wie dort: ein Regelwerk, das den
+# eigenen Zugang nicht durchlässt, sperrt einen aus. Deshalb der Prüflauf
+# (pfctl -nf) VOR dem Laden - und die Provider-Konsole offen.
+# -----------------------------------------------------------------------------
+# pfctl braucht das geladene Modul schon für die reine Syntaxprüfung: ohne
+# kldload antwortet es mit "Failed to open netlink" (gemessen 30.12.2026).
+# Deshalb steht das hier vorn, vor dem validate: der Vorlage.
+- name: pf | ist das Modul geladen?
+  ansible.builtin.command: kldstat -q -m pf
+  register: bsd_fw_pf_mod
+  changed_when: false
+  failed_when: false
+
+- name: pf | Modul laden
+  ansible.builtin.command: kldload pf
+  when: bsd_fw_pf_mod.rc != 0
+  changed_when: true
+
+- name: pf | beim Systemstart aktiv
+  community.general.sysrc:
+    name: "{{ item.name }}"
+    value: "{{ item.value }}"
+  loop:
+    - { name: pf_enable, value: "YES" }
+    - { name: pflog_enable, value: "YES" }
+  notify: pf neu laden
+
+- name: pf | Verzeichnis für die Länderliste
+  ansible.builtin.file:
+    path: /usr/local/etc/pf
+    state: directory
+    owner: root
+    group: wheel
+    mode: "0755"
+
+- name: pf | leere Länderliste anlegen, damit die Tabelle lädt
+  ansible.builtin.copy:
+    content: "# wird von bsd_fw_geo_update gefüllt\n"
+    dest: /usr/local/etc/pf/ssh-geo.txt
+    owner: root
+    group: wheel
+    mode: "0644"
+    force: false
+  when: bsd_fw_ssh_geo_enabled | bool
+
+- name: pf | Regelwerk schreiben
+  ansible.builtin.template:
+    src: pf.conf.j2
+    dest: /etc/pf.conf
+    owner: root
+    group: wheel
+    mode: "0600"
+    # Zuerst prüfen, dann erst ersetzen. Ein fehlerhaftes Regelwerk darf gar
+    # nicht erst auf der Platte landen.
+    validate: "pfctl -nf %s"
+  notify: pf neu laden
+
+# nft-Sets ließen jeden Eintrag nach 24 h von selbst verfallen. pf-Tabellen
+# können das nicht, also holt es ein cron-Lauf nach.
+- name: pf | Verfall der Sperrtabellen nachholen
+  ansible.builtin.cron:
+    name: "pf: Eintraege aelter als {{ bsd_fw_expire_seconds }} s verwerfen"
+    minute: "{{ bsd_fw_expire_minute }}"
+    job: >-
+      /sbin/pfctl -t banned -T expire {{ bsd_fw_expire_seconds }} >/dev/null 2>&1
+    state: "{{ 'present' if bsd_fw_expire_enabled | bool else 'absent' }}"

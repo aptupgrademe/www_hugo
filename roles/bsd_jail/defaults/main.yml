@@ -1,0 +1,31 @@
+---
+# Eine Jail als Gegenstück zur SELinux-Einsperrung eines Dienstes.
+# Zwei verschiedene Modelle - die Begründung steht in docs/freebsd-vergleich.md.
+#
+# Gemessen am 30.12.2026 in der Testmaschine: in der Jail sind 5 Prozesse
+# sichtbar statt 47, kldload und rohe Sockets werden verweigert, und das
+# securelevel lässt sich getrennt vom Wirt hochsetzen.
+
+bsd_jail_name: web
+bsd_jail_root: "/jails/{{ bsd_jail_name }}"
+bsd_jail_hostname: "{{ bsd_jail_name }}.local"
+
+# inherit = die Jail teilt den Netzstapel des Wirts. Der pf-Filter des Wirts
+# greift dann weiterhin (auch der user-Filter auf www), die Jail kann aber an
+# die Adressen des Wirts binden. Für echte Trennung: eine eigene Adresse unter
+# bsd_jail_ip4 eintragen oder eine VNET-Jail bauen.
+bsd_jail_ip4: inherit
+bsd_jail_ip6: inherit
+
+# Die Schalter, die die Einsperrung ausmachen. Alle geprüft.
+bsd_jail_allow_raw_sockets: false
+bsd_jail_allow_sysvipc: false
+bsd_jail_allow_mount: false
+bsd_jail_devfs_ruleset: 4      # die enge Vorgabe des Basissystems für Jails
+
+# Nur-lesender Wurzelbaum per nullfs vom Wirt: kostet keinen Platz und
+# aktualisiert sich mit dem Wirt mit. Für eine eigenständige Jail stattdessen
+# bsdinstall/base.txz auspacken.
+bsd_jail_thin: true
+
+bsd_jail_packages: []

@@ -1,0 +1,72 @@
+---
+- name: jail | Wurzelverzeichnis
+  ansible.builtin.file:
+    path: "{{ bsd_jail_root }}"
+    state: directory
+    owner: root
+    group: wheel
+    mode: "0755"
+
+- name: jail | Basissystem des Wirts nur lesend einhängen (dünne Jail)
+  ansible.posix.mount:
+    path: "{{ bsd_jail_root }}"
+    src: /
+    fstype: nullfs
+    opts: ro
+    state: mounted
+  when: bsd_jail_thin | bool
+
+- name: jail | Verzeichnis für die Jail-Definitionen
+  ansible.builtin.file:
+    path: /etc/jail.conf.d
+    state: directory
+    owner: root
+    group: wheel
+    mode: "0755"
+
+- name: jail | Definition schreiben
+  ansible.builtin.template:
+    src: jail.conf.j2
+    dest: "/etc/jail.conf.d/{{ bsd_jail_name }}.conf"
+    owner: root
+    group: wheel
+    mode: "0644"
+  notify: Jail neu starten
+
+- name: jail | beim Systemstart mitstarten
+  community.general.sysrc:
+    name: "{{ item.name }}"
+    value: "{{ item.value }}"
+  loop:
+    - { name: jail_enable, value: "YES" }
+    - { name: jail_list, value: "{{ bsd_jail_name }}" }
+
+# jail_list steht oben auf genau diese Jail, also startet der Dienst nur sie.
+- name: jail | starten
+  ansible.builtin.service:
+    name: jail
+    state: started
+    enabled: true
+
+- name: jail | läuft sie?
+  ansible.builtin.command: "jls -j {{ bsd_jail_name }} jid"
+  register: bsd_jail_check
+  changed_when: false
+
+# Beweis statt Vermutung: die drei Dinge, die die Einsperrung ausmachen,
+# werden nachgemessen - nicht nur eingestellt.
+- name: jail | Einsperrung nachmessen
+  ansible.builtin.shell: |
+    set -o pipefail
+    echo "prozesse_jail=$(jexec {{ bsd_jail_name }} ps ax | wc -l)"
+    echo "prozesse_wirt=$(ps ax | wc -l)"
+    echo "kldload=$(jexec {{ bsd_jail_name }} kldload pf 2>&1 | tail -1)"
+    echo "rohe_sockets=$(jexec {{ bsd_jail_name }} ping -c1 -t1 127.0.0.1 2>&1 | head -1)"
+  args:
+    executable: /bin/sh
+  register: bsd_jail_proof
+  changed_when: false
+
+- name: jail | Ergebnis der Messung
+  ansible.builtin.debug:
+    var: bsd_jail_proof.stdout_lines

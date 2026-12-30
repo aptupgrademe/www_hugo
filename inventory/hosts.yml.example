@@ -8,3 +8,6 @@ all:
       hosts:
         www.example.de: {}        # rename to your actual hostname
         test: {}
+    bsd:                          # FreeBSD-Lernstück, siehe docs/freebsd-vergleich.md
+      hosts:
+        freebsd-test: {}          # rename to your actual hostname

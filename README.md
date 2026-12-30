@@ -45,6 +45,20 @@ Build machine (Hugo, Pagefind)
 
 There is no PHP, no database, no container runtime and no login for visitors.
 
+## Side playbook: the same thing on FreeBSD (`bsd.yml`)
+
+A learning exercise, not a migration: how would the Linux mechanics of this
+repository be built on FreeBSD - pf instead of nftables, jails instead of
+SELinux, rc.d instead of systemd, `pkg audit` instead of `dnf-automatic`? The
+full comparison, with a verdict per building block and a list of what was
+actually measured on a FreeBSD 15.2 machine, is in
+**[`docs/freebsd-vergleich.md`](docs/freebsd-vergleich.md)** (German).
+
+Short answer: two thirds of the building blocks have an equal or better
+counterpart, often already in the base system; a third has to be thought about
+differently; and HTTP/3 does not transfer at all, because `quic_bpf` is eBPF
+and FreeBSD has no eBPF.
+
 ## What is in it
 
 ### Web server (`blog_web`)
@@ -166,12 +180,14 @@ ssh -i <key> -p 10022 blogdeploy@<host> "activate $(date -u +%Y%m%d-%H%M%S)"
 ```
 www_hugo/
 ├── blog.yml                 # The playbook
+├── bsd.yml                  # The same thing on FreeBSD, as a learning exercise
 ├── inventory/
 │   ├── hosts.yml            # Inventory (gitignored)
 │   ├── group_vars/all/      # main.yml, versions.yml (all version pins)
 │   └── host_vars/<host>/    # vars.yml, vault.yml (gitignored), *.example
 ├── roles/
 │   ├── blog_*               # Packages, web server, checks, visitor statistics
+│   ├── bsd_*                # FreeBSD: base, pf, jail
 │   └── common_*             # SSH, firewall, hardening, monitoring
 ├── scripts/
 │   ├── blog-backup/         # Pull backup for a backup machine, see its README

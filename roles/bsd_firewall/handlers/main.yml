@@ -1,0 +1,4 @@
+---
+- name: pf neu laden
+  ansible.builtin.command: pfctl -f /etc/pf.conf
+  changed_when: true

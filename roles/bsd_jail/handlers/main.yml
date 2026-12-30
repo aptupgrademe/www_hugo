@@ -1,0 +1,5 @@
+---
+- name: Jail neu starten
+  ansible.builtin.service:
+    name: jail
+    state: restarted
