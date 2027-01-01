@@ -79,6 +79,20 @@ http {
     map $arg_p $wp_old_post { default ""; include /etc/nginx/wp-old-ids.map; }
     map $arg_page_id $wp_old_page { default ""; include /etc/nginx/wp-old-ids.map; }
     map $uri $wp_old_slug { default ""; include /etc/nginx/wp-old-slugs.map; }
+    # Translated categories carry the language in their slug (/pt/category/linux-pt/).
+    # Crawlers also ask for the English slug (/pt/category/linux/), about 25 times a
+    # day (log check 2027-01-01). Translated names first, the rest only gets the suffix.
+    map $uri $blog_category {
+        default "";
+        ~^/de/category/general/?$                       /de/category/allgemein-de/;
+        ~^/de/category/it-security/?$                   /de/category/it-sicherheit-de/;
+        ~^/de/category/photovoltaics/?$                 /de/category/photovoltaik-de/;
+        ~^/fr/category/it-security/?$                   /fr/category/securite-informatique-fr/;
+        ~^/fr/category/photovoltaics/?$                 /fr/category/photovoltaique-fr/;
+        ~^/es/category/it-security/?$                   /es/category/seguridad-informatica-es/;
+        ~^/es/category/photovoltaics/?$                 /es/category/fotovoltaica-es/;
+        "~^/(?<cat_lang>de|es|fr|it|nl|pl|pt)/category/(?<cat_slug>ai|ansible-tour|deep-dive|devsecops|freebsd|general|it-security|it-stuff|linux|offtopic|opensource|photovoltaics|python|windows)/?$"  /$cat_lang/category/$cat_slug-$cat_lang/;
+    }
 
     map $http_upgrade $connection_upgrade {
         default upgrade;
@@ -220,6 +234,7 @@ http {
         if ($wp_old_post) { return 301 $wp_old_post; }
         if ($wp_old_page) { return 301 $wp_old_page; }
         if ($wp_old_slug) { return 301 $wp_old_slug; }
+        if ($blog_category) { return 301 $blog_category; }
         # Feed addresses of WordPress and the ones browsers and feed readers try on their own.
         location ~ ^(?<wp_feed_lang>/(?:de|fr|es|it|pt|nl|pl))?/(?:feed|rss|rss\.xml|feed\.xml)/?$ { return 301 $wp_feed_lang/index.xml; }
         location ~ ^(?<wp_comments_lang>/(?:de|fr|es|it|pt|nl|pl))?/comments/feed/?$ { return 301 $wp_comments_lang/index.xml; }

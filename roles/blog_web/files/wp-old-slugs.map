@@ -14,3 +14,12 @@
 "/2026/07/03/🐧➡️🪟-from-penguin-to-windows-why-im-running-windows-server-2025-in-my-homelab-again" /2026/07/03/from-penguin-to-windows-why-im-running-windows-server-2025-in-my-homelab-again/;
 "/2026/07/22/homelab-active-directory-pihole/" /2026/07/22/homelab-active-directory-muench-home-arpa-is-born/;
 "/2026/07/22/homelab-active-directory-pihole" /2026/07/22/homelab-active-directory-muench-home-arpa-is-born/;
+# Posts whose date changed after the first publication (log check 2027-01-01): crawlers still ask for the old day.
+"/2026/09/29/the-ilo-knows-the-temperature-but-not-yesterdays-building-a-heat-history-for-my-homelab-rack/" /2026/09/30/the-ilo-knows-the-temperature-but-not-yesterdays-building-a-heat-history-for-my-homelab-rack/;
+"/2026/09/29/the-ilo-knows-the-temperature-but-not-yesterdays-building-a-heat-history-for-my-homelab-rack" /2026/09/30/the-ilo-knows-the-temperature-but-not-yesterdays-building-a-heat-history-for-my-homelab-rack/;
+"/2026/09/28/my-own-little-certificate-authority-ad-cs-auto-enrollment-and-goodbye-to-your-connection-is-not-private/" /2026/09/29/my-own-little-certificate-authority-ad-cs-auto-enrollment-and-goodbye-to-your-connection-is-not-private/;
+"/2026/09/28/my-own-little-certificate-authority-ad-cs-auto-enrollment-and-goodbye-to-your-connection-is-not-private" /2026/09/29/my-own-little-certificate-authority-ad-cs-auto-enrollment-and-goodbye-to-your-connection-is-not-private/;
+"/2026/03/31/symmetric-vs-asymmetric-encryption-a-nerds-practical-guide-with-gnupg-certificates-signatures/" /2026/04/03/symmetric-vs-asymmetric-encryption-a-nerds-practical-guide-with-gnupg-certificates-signatures/;
+"/2026/03/31/symmetric-vs-asymmetric-encryption-a-nerds-practical-guide-with-gnupg-certificates-signatures" /2026/04/03/symmetric-vs-asymmetric-encryption-a-nerds-practical-guide-with-gnupg-certificates-signatures/;
+"/2026/07/16/homelab-rebuild-2026-from-homelab-to-a-mini-datacenter/" /2026/07/17/homelab-rebuild-2026-from-homelab-to-a-mini-datacenter/;
+"/2026/07/16/homelab-rebuild-2026-from-homelab-to-a-mini-datacenter" /2026/07/17/homelab-rebuild-2026-from-homelab-to-a-mini-datacenter/;
