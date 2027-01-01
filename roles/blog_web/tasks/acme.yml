@@ -25,13 +25,24 @@
     group: root
     mode: "0755"
 
+- name: ACME | Read the curve of the live certificate
+  ansible.builtin.command:
+    argv: [openssl, x509, -in, "/etc/letsencrypt/live/{{ blog_web_tls_names[0] }}/fullchain.pem", -noout, -text]
+  register: _acme_live
+  changed_when: false
+  failed_when: false   # no certificate yet
+  check_mode: false
+
 - name: ACME | Request the certificate
   ansible.builtin.command:
     argv: "{{ ['certbot', 'certonly', '--webroot', '-w', blog_web_acme_webroot, '--non-interactive', '--agree-tos', '--no-eff-email',
-               '-m', blog_web_acme_email, '--key-type', 'ecdsa', '--elliptic-curve', 'secp256r1', '--keep-until-expiring', '--cert-name', blog_web_tls_names[0]]
+               '-m', blog_web_acme_email, '--key-type', 'ecdsa', '--elliptic-curve', blog_web_acme_curve,
+               '--force-renewal' if _acme_live.rc == 0 else '--keep-until-expiring', '--cert-name', blog_web_tls_names[0]]
               + (blog_web_tls_names | map('regex_replace', '^', '-d ') | map('split', ' ') | flatten) }}"
-    creates: "/etc/letsencrypt/live/{{ blog_web_tls_names[0] }}/fullchain.pem"
   register: _acme_request
+  changed_when: true
+  when: _acme_live.rc != 0 or _acme_live.stdout is not search('ASN1 OID. ' ~ blog_web_acme_curve)
+  notify: Reload nginx
 
 - name: ACME | Link the certificate
   ansible.builtin.file:

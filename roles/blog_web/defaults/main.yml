@@ -28,6 +28,11 @@ blog_web_tls_watch_max_share: 0.02
 blog_web_tls_watch_state: /var/log/tls-watch.log
 blog_web_tls_watch_mail: "{{ email }}"
 blog_web_tls_dir: /etc/nginx/tls
+# Key exchange groups; the list until 2026-12 was X25519MLKEM768:X25519:prime256v1:secp384r1.
+blog_web_tls_groups: "X25519MLKEM768:SecP384r1MLKEM1024:secp384r1"
+# Curve of the Let's Encrypt certificate key (certbot and OpenSSL name). When the
+# live certificate has another one, the next run requests a new certificate.
+blog_web_acme_curve: secp384r1
 blog_web_acme_webroot: /var/lib/acme-webroot
 blog_web_geo_file: /etc/nginx/geo/admin-geo.conf
 # Enforced for the static site, not for Grafana (see tasks/main.yml). 'wasm-unsafe-eval' is for the Pagefind search.

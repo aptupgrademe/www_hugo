@@ -57,7 +57,9 @@ http {
     # forward secrecy and AEAD only (testssl flagged the CBC defaults, LUCKY13).
     ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
     ssl_prefer_server_ciphers off;
-    ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1:secp384r1;
+    # Since 2027-01-01 no plain curve below 384 bits (NIST: not after 2027):
+    # clients without ML-KEM and TLS 1.2 use P-384.
+    ssl_ecdh_curve {{ blog_web_tls_groups }};
     ssl_session_cache shared:SSL:10m;
     ssl_session_timeout 1d;
     ssl_session_tickets off;
