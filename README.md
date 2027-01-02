@@ -51,13 +51,16 @@ A learning exercise, not a migration: how would the Linux mechanics of this
 repository be built on FreeBSD - pf instead of nftables, jails instead of
 SELinux, rc.d instead of systemd, `pkg audit` instead of `dnf-automatic`? The
 full comparison, with a verdict per building block and a list of what was
-actually measured on a FreeBSD 15.2 machine, is in
+tried by hand on a FreeBSD 15.2 machine, is in
 **[`docs/freebsd-vergleich.md`](docs/freebsd-vergleich.md)** (German).
 
 Short answer: two thirds of the building blocks have an equal or better
 counterpart, often already in the base system; a third has to be thought about
-differently; and HTTP/3 does not transfer at all, because `quic_bpf` is eBPF
-and FreeBSD has no eBPF.
+differently. HTTP/3 is open: `quic_bpf` is eBPF, which FreeBSD does not have, but
+`nginx-devel` (1.31) is packaged there and may not need it - not measured.
+
+The playbook itself has never been run against a real machine, only syntax-checked
+and linted. Do not use it in production.
 
 ## What is in it
 

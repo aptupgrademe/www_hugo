@@ -11,6 +11,12 @@ Betriebssystem eine eigene Antwort hat.
 (amd64, ZFS, als KVM-Gast). Alles, was unten als „geprüft" steht, ist dort
 wirklich ausgeführt worden – nicht aus der Dokumentation abgeschrieben.
 
+**Berichtigt am 02.01.2027.** Geprüft wurden einzelne Befehle, das pf-Regelwerk
+und eine Jail, jeweils von Hand. Das Playbook `bsd.yml` mit seinen Rollen
+entstand danach und ist **nie gegen eine echte Maschine gelaufen**, nur Syntax
+und ansible-lint sind geprüft. Dazu wurden die Angaben zu Portscans, rkhunter,
+`blacklistd` und `synproxy` korrigiert.
+
 ---
 
 ## Die kurze Antwort
@@ -70,12 +76,12 @@ Wer nur wissen will, was wem entgegensteht:
 | nftables | `pf` | = |
 | nft-Set je Adressfamilie | eine pf-Tabelle für beide | **+** |
 | Set-Eintrag mit `timeout 1d` | – (Ersatz: `pfctl -T expire` per cron) | ✗ |
-| dynamische Sets + `update`-Regel für Portscans | `max-src-conn-rate … overload … flush global` | **+** |
+| dynamische Sets + `update`-Regel für Portscans | – (`max-src-conn-rate … overload` bremst nur fertige Verbindungen auf offenen Ports) | ✗ |
 | `meta skuid` | `user` / `group` in der Regel | = |
 | `limit rate … log` (gedrosseltes Protokoll) | – (pflog ist ein Mitschnitt, ungedrosselt) | ✗ |
 | nft-Include für die Länderliste | `table <x> persist file "…"` | **+** |
-| `ct direction original` gegen gefälschte SYNs | `synproxy state` | **+** |
-| fail2ban (Protokoll + regulärer Ausdruck) | `blacklistd` (Socket, Basissystem) | **+** |
+| `ct direction original` gegen gefälschte SYNs | `synproxy state` (nftables kennt `synproxy` ebenfalls) | = |
+| fail2ban (Protokoll + regulärer Ausdruck) | `blocklistd`, früher `blacklistd` (Socket, Basissystem) | **+** |
 | AIDE | AIDE **0.19.4** (neuer als die hängende 0.19.2) + `mtree` + `100.chksetuid` | **+** |
 | rkhunter | **gibt es nicht als Paket** | ✗ |
 | msmtp | `dma` (Basissystem) oder msmtp | **+** |
@@ -123,14 +129,14 @@ Urteile: **=** gleichwertig · **~** anders gelöst, Ziel erreichbar ·
 | nftables, `table inet` für v4+v6 | `pf`. **Geprüft:** das portierte Regelwerk lädt und wird korrekt aufgelöst | = |
 | nft-Sets, je eines für v4 und v6 | pf-Tabellen – **eine Tabelle hält beide Familien**, halbiert die Anzahl | **+** |
 | `flags timeout; timeout 1d` je Eintrag | **pf-Tabellen kennen keinen Verfall je Eintrag.** Ersatz: ein cron-Lauf mit `pfctl -t <tabelle> -T expire 86400`. **Geprüft**, funktioniert, ist aber ein beweglicher Teil mehr | ~ |
-| Portscan-Erkennung aus zwei dynamischen Sets, einer `update`-Regel und einer Ratenbegrenzung | `max-src-conn-rate 30/60, overload <scanban> flush global` – **eine Zeile, im Paketfilter eingebaut**. `flush global` wirft nebenbei die bestehenden Verbindungen des Angreifers weg, wofür hier die Blocklist-vor-established-Regel nötig war. **Geprüft** | **+** |
+| Portscan-Erkennung aus zwei dynamischen Sets, einer `update`-Regel und einer Ratenbegrenzung | `max-src-conn-rate 30/60, overload <scanban> flush global` – **nur ein Teilersatz.** Gezählt werden ausschließlich Verbindungen mit vollständigem TCP-Handschlag, also auf offenen Ports. Wer geschlossene Ports abklopft, fällt nicht auf. Gegen Verbindungsfluten ist es dafür sehr kurz, und `flush global` wirft die bestehenden Verbindungen des Angreifers gleich mit weg. **Geprüft:** lädt und wird aufgelöst; ausgelöst wurde die Sperre nicht | ~ |
 | `meta skuid "nginx"` für den Ausgangsfilter | `user www` – pf filtert auf Benutzer und Gruppe. **Geprüft:** pf löst es zu `user = 80` auf | = |
 | Länderliste als eigene include-Datei in derselben Transaktion | `table <ssh_geo> persist file "..."` – pf lädt Tabellen direkt aus Dateien. **Geprüft** | **+** |
 | nur die eigene Tabelle ersetzen, nie `flush ruleset` | pf ersetzt mit `pfctl -f` immer das ganze Regelwerk; für Teilbereiche gibt es **Anker** (`anchor`), die man einzeln nachladen kann | ~ |
 | XMAS-/NULL-/invalid-Pakete von Hand verwerfen | `scrub in all fragment reassemble` deckt den Großteil ab | **+** |
 | Antispoofing-Liste privater Netze von Hand | `antispoof quick for $if` erzeugt die Regeln selbst. **Geprüft:** aus einer Zeile wurden fünf | **+** |
 | Logdrosselung `limit rate 2/minute log` | **kein Gegenstück.** pf protokolliert nach `pflog0`, ungedrosselt; gelesen wird mit `tcpdump`. Die Lehre vom 18.11. (Scan-Rauschen fraß das Logbudget) müsste man anders lösen – oder man nimmt die Mitschnittdatei und dreht am `newsyslog`-Eintrag | ✗ |
-| `ct direction original` gegen gefälschte SYN-Pakete | pf legt den Zustand ebenfalls beim SYN an, das Problem besteht also auch. **Dafür** hat pf `synproxy state`: der Filter führt den Handschlag selbst zu Ende, gefälschte SYNs kommen gar nicht erst durch. Dafür gibt es unter Linux nichts Vergleichbares. *(nicht getestet)* | **+** |
+| `ct direction original` gegen gefälschte SYN-Pakete | pf legt den Zustand ebenfalls beim SYN an, das Problem besteht also auch. **Dafür** hat pf `synproxy state`: der Filter führt den Handschlag selbst zu Ende, gefälschte SYNs kommen gar nicht erst durch. nftables kann das mit `synproxy` ebenfalls, hier ist es nur nicht im Einsatz. *(nicht getestet)* | = |
 | Loopback-Wächter (Überwachungsports nur für bestimmte uids) | möglich, aber nur **ohne** `set skip on lo0` – und dann filtert pf das Loopback vollständig mit, was man wollen muss | ~ |
 
 ### Zugriffskontrolle – das Gegenstück zu SELinux
@@ -147,7 +153,7 @@ das praktisch heißt, zeigt die Messung:
 
 | geprüft in der Jail | Ergebnis |
 |---|---|
-| sichtbare Prozesse | **5** statt 47 auf dem Wirt |
+| sichtbare Prozesse (`ps ax \| wc -l`, mit Kopfzeile) | **5** statt 47 auf dem Wirt |
 | `kldload pf` | `Operation not permitted` |
 | rohe Sockets (`ping`) | `Operation not permitted` |
 | eigenes `securelevel` hochsetzen | geht, **und wirkt nur in der Jail** (−1 → 1) |
@@ -178,7 +184,7 @@ Die drei eigenen Richtlinienmodule dieses Repositories im Einzelnen:
 
 | Hier | FreeBSD | |
 |---|---|---|
-| fail2ban liest Protokolle und rät per regulärem Ausdruck, was ein Fehlversuch war | **`blacklistd` im Basissystem.** Der Dienst meldet den Fehlversuch selbst über einen Socket – kein Protokoll, kein regulärer Ausdruck, kein Zeitstempel-Problem. **Geprüft:** `blacklistd` und `/etc/blacklistd.conf` liegen im Basissystem, und `sshd -t` nimmt `UseBlacklist yes` an, die Anbindung ist also einkompiliert | **+** |
+| fail2ban liest Protokolle und rät per regulärem Ausdruck, was ein Fehlversuch war | **`blacklistd` im Basissystem** (seit FreeBSD 15 `blocklistd`; die alten Namen waren in der Testmaschine noch vorhanden). Der Dienst meldet den Fehlversuch selbst über einen Socket – kein Protokoll, kein regulärer Ausdruck, kein Zeitstempel-Problem. **Geprüft:** `blacklistd` und `/etc/blacklistd.conf` liegen im Basissystem, und `sshd -t` nimmt `UseBlacklist yes` an, die Anbindung ist also einkompiliert | **+** |
 | die Lehre „fail2ban schneidet den Zeitstempel vor dem Vergleich weg" | **entfällt** – es gibt nichts zu vergleichen | **+** |
 | ein Set je Jail, damit die Entsperrung der einen nicht die andere aufhebt | blacklistd verwaltet seine Tabelle selbst; mit fail2ban (gibt es auch als Paket, mit pf-Aktion) bleibt das Problem bestehen | ~ |
 | Köderpfade für Scanner (`/.env`, `/wp-login.php`) | das ist nginx-Protokoll plus fail2ban, also nur mit fail2ban – blacklistd kann nur, was ein Dienst ihm meldet | ~ |
@@ -191,7 +197,7 @@ Die drei eigenen Richtlinienmodule dieses Repositories im Einzelnen:
 | journald, Drop-in statt `journald.conf` | `syslogd`. Kein strukturiertes Journal, keine `journalctl -u` | ~ |
 | `auditd` + `audit-rules` als Extrapaket | **OpenBSM im Basissystem**: `auditd`, `/etc/security/audit_control`, `praudit`, `auditreduce`. Geprüft | **+** |
 | AIDE (und die Lehre, dass 0.19.2 mit mehreren Arbeitern hängen kann) | AIDE gibt es als Paket; im Basissystem deckt `mtree` den Zweck ab, und `periodic security` prüft nachts von sich aus geänderte setuid-Programme (`100.chksetuid`), Gruppenrechte, Anmeldungen ohne Kennwort, uid-0-Konten. **Geprüft:** 14 solche Prüfungen ab Werk | ~ / **+** |
-| rkhunter | als Paket vorhanden | = |
+| rkhunter | kein Paket mehr: Der Port wurde am 31.12.2025 als verwaist entfernt | ✗ |
 | CIS-Härtung als eigene Rolle | keine fertige CIS-Vorlage; dafür ist das Basissystem enger voreingestellt, und `periodic security` nimmt einen Teil ab | ~ |
 
 ### Überwachung
@@ -224,7 +230,7 @@ Die drei eigenen Richtlinienmodule dieses Repositories im Einzelnen:
 
 ---
 
-## Der eine echte Verlust: HTTP/3
+## Offene Frage: HTTP/3
 
 Das ist der Punkt, an dem die Portierung wehtut.
 
@@ -265,7 +271,7 @@ oder `caddy` (2.11.9), das HTTP/3 von Haus aus kann.
 **Billiger auf FreeBSD** – weil im Basissystem statt als Fremdpaket:
 Protokollrotation, Prüfpfad, nächtliche Sicherheitsprüfungen, Sperren nach
 Fehlversuchen, Mailversand, Verwundbarkeitsprüfung der Pakete. Dazu der
-Paketfilter, der Portscan-Erkennung und Überlasttabellen eingebaut mitbringt,
+Paketfilter, der Überlasttabellen eingebaut mitbringt,
 wo hier Sets, dynamische Zähler und eine update-Regel nötig waren. Und das
 ganze SELinux-Kapitel entfällt – mit ihm aber auch seine Genauigkeit.
 
@@ -286,9 +292,10 @@ mit allem, was hier über Monate hineingeflossen ist, ist es nicht.
 
 ## Reifegrad: realer Server ja, live nein
 
-**Für einen realen Testserver reicht der Stand.** Was in `bsd.yml` steht, ist
-auf einer echten Maschine gelaufen, nicht nur gedacht: Grundausstattung,
-Paketfilter und Jail. Der nächste sinnvolle Schritt wäre ein gemieteter Server
+**Für einen Versuch auf einem realen Testserver reicht der Stand.** Die Befehle
+hinter `bsd.yml` – nginx aus dem Paket, pf-Regelwerk, Jail – sind auf einer
+FreeBSD-Maschine von Hand gelaufen. Das Playbook selbst noch nie; der erste Lauf
+wird also Fehler zeigen. Der nächste sinnvolle Schritt wäre ein gemieteter Server
 mit fester Adresse, auf dem der Blog **parallel** aufgebaut wird – unter einem
 eigenen Namen, nicht unter dem echten. Dann lässt sich das messen, was hier
 offen ist, allen voran HTTP/3 unter Last.
@@ -342,7 +349,7 @@ Metadaten veröffentlicht – ist auf FreeBSD gar nicht möglich: geprüft wird 
 installierte Paket, nicht die Auskunft der Quelle.
 
 **Der Paketfilter kann mehr von sich aus.** Überlasterkennung, Tabellen aus
-Dateien, `user`-Regeln, `synproxy`. Weniger selbstgebaute Mechanik heißt weniger
+Dateien, `user`-Regeln. Weniger selbstgebaute Mechanik heißt weniger
 Stellen, an denen die eigene Konstruktion falsch sein kann.
 
 **Das ganze SELinux-Kapitel entfällt.** Keine Domänenübergänge, kein

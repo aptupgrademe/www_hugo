@@ -58,7 +58,9 @@ pass in on $ext_if inet proto icmp icmp-type { unreach, echoreq, timex, parampro
 pass in on $ext_if inet6 proto icmp6 icmp6-type { unreach, toobig, timex, paramprob, \
     echoreq, echorep, neighbrsol, neighbradv, routersol, routeradv }
 
-# Webserver. max-src-conn-rate ist das Gegenstueck zur Portscan-Erkennung und
+# Webserver. max-src-conn-rate bremst Verbindungsfluten. Ein Ersatz fuer die
+# Portscan-Erkennung ist es NICHT: pf zaehlt nur Verbindungen mit vollstaendigem
+# Handschlag, geschlossene Ports bleiben unsichtbar. Es
 # kann in pf nebenbei noch die gleichzeitigen Verbindungen je Quelle deckeln -
 # in nftables brauchte das zwei dynamische Sets und eine update-Regel.
 pass in on $ext_if proto tcp to port { 80, 443 } \

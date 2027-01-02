@@ -6,10 +6,13 @@
 # Mechanik dieses Repositories auf FreeBSD aussieht. Die vollständige
 # Gegenüberstellung aller Bausteine - mit Urteil, was gleichwertig ist, was
 # anders gedacht werden muss und was schlicht fehlt - steht in
-# docs/freebsd-vergleich.md. Geprüft auf FreeBSD 15.2-RELEASE am 30.12.2026.
+# docs/freebsd-vergleich.md. Einzelne Befehle und Regeln sind am 30.12.2026 auf
+# FreeBSD 15.2-RELEASE von Hand geprüft. Dieses Playbook selbst ist noch nie
+# gegen eine echte Maschine gelaufen (nur Syntax und ansible-lint).
 #
-# Was hier NICHT drin ist und warum: siehe das Kapitel "Der eine echte Verlust"
-# (HTTP/3 braucht quic_bpf, und eBPF gibt es auf FreeBSD nicht) sowie
+# Was hier NICHT drin ist und warum: siehe das Kapitel "Offene Frage: HTTP/3"
+# (quic_bpf ist eBPF, das FreeBSD nicht hat; ob nginx 1.31 ohne auskommt, ist
+# nicht gemessen) sowie
 # "Was teurer wird" (systemd-Timer mit Persistent=true und OnFailure= haben
 # kein Gegenstück).
 #
